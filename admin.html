@@ -11,8 +11,9 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
   <script>
-    // ▼ 여기에 Apps Script 웹 앱 URL을 미리 넣어두면 로그인 화면에서 자동 입력됩니다
-    const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzLN7mih18mf00O6xLI7uqSlhcnSc6S7xIDuKAb2zPmtMfjG8h7Ji-wc01isge0Zz_sqQ/exec";
+    // ▼ 2단계에서 복사한 Supabase 정보 2가지를 넣어두면 로그인 창에 자동 입력됩니다
+    const DEFAULT_SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co/rest/v1/";
+    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
   </script>
 
   <!-- 로그인 모달 -->
@@ -20,16 +21,21 @@
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
       <div>
         <h1 class="text-xl font-bold text-slate-900">단축 URL 통합 관리 대시보드</h1>
-        <p class="text-sm text-slate-500 mt-1">Apps Script URL과 관리자 비밀번호를 입력하세요.</p>
+        <p class="text-sm text-slate-500 mt-1">Supabase 연결 정보와 관리자 비밀번호를 입력하세요.</p>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Apps Script 웹 앱 URL</label>
-        <input id="inputScriptUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec"
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Project URL</label>
+        <input id="inputSupabaseUrl" type="text" placeholder="https://xxxx.supabase.co"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase anon public Key</label>
+        <input id="inputAnonKey" type="password" placeholder="eyJhbGci... 또는 sb_publishable_..."
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">관리자 비밀번호 (PIN)</label>
-        <input id="inputPin" type="password" placeholder="기본값: 1234"
+        <input id="inputPin" type="password" placeholder="설정한 관리자 비밀번호"
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           onkeydown="if(event.key==='Enter') handleLogin()" />
       </div>
@@ -47,7 +53,7 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
       <div>
         <div class="flex items-center gap-2">
-          <span class="px-2.5 py-0.5 text-xs font-bold bg-blue-100 text-blue-700 rounded-full">Click Tracker</span>
+          <span class="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-700 rounded-full">High-Traffic DB</span>
           <h1 class="text-xl font-bold text-slate-900">광고주별 단축 링크 & 유효 클릭 리포트</h1>
         </div>
         <p class="text-xs text-slate-500 mt-1">
@@ -146,7 +152,6 @@
 
     <!-- [탭 1] 광고주별 링크 관리 & 차트 -->
     <div id="panel-overview" class="space-y-6">
-      <!-- 차트 영역 -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
           <h2 class="text-sm font-bold text-slate-800 mb-3">일자별 클릭 추이 (외부 고객 vs 내부/봇 분리)</h2>
@@ -221,7 +226,7 @@
     <!-- [탭 2] 상세 클릭 로그 -->
     <div id="panel-logs" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-sm font-bold text-slate-800">상세 클릭 로그 (최근 300건)</h2>
+        <h2 class="text-sm font-bold text-slate-800">상세 클릭 로그 (최근 300건 표시 / 엑셀은 전체 출력)</h2>
         <select id="filterClickType" onchange="renderLogsTable()"
           class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
           <option value="ALL">모든 클릭 유형</option>
@@ -285,40 +290,63 @@
   </div>
 
   <script>
-    let SCRIPT_URL = "";
+    let SUPABASE_URL = "";
+    let SUPABASE_ANON_KEY = "";
     let ADMIN_PIN = "";
     let RAW_DATA = { links: [], logs: [], ips: [] };
     let MY_IP = "";
     let dailyChartInstance = null;
     let osChartInstance = null;
 
-    // 베이스 리다이렉트 URL 자동 계산 (admin.html과 같은 폴더의 index.html 기준)
     const BASE_SHORT_URL = window.location.href.split("?")[0].replace(/admin\.html$/i, "");
 
-    window.addEventListener("DOMContentLoaded", () => {
-      const savedUrl = localStorage.getItem("shortener_script_url") ||
-        (DEFAULT_SCRIPT_URL.startsWith("http") ? DEFAULT_SCRIPT_URL : "");
-      if (savedUrl) document.getElementById("inputScriptUrl").value = savedUrl;
+    async function callRpc(fnName, payload) {
+      const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/${fnName}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return res.json();
+    }
 
-      const savedPin = sessionStorage.getItem("shortener_admin_pin");
-      if (savedUrl && savedPin) {
-        SCRIPT_URL = savedUrl;
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUrl = localStorage.getItem("sb_shortener_url") ||
+        (DEFAULT_SUPABASE_URL.startsWith("http") ? DEFAULT_SUPABASE_URL : "");
+      const savedKey = localStorage.getItem("sb_shortener_key") ||
+        (!DEFAULT_SUPABASE_ANON_KEY.includes("여기에_") ? DEFAULT_SUPABASE_ANON_KEY : "");
+
+      if (savedUrl) document.getElementById("inputSupabaseUrl").value = savedUrl;
+      if (savedKey) document.getElementById("inputAnonKey").value = savedKey;
+
+      const savedPin = sessionStorage.getItem("sb_shortener_pin");
+      if (savedUrl && savedKey && savedPin) {
+        SUPABASE_URL = savedUrl;
+        SUPABASE_ANON_KEY = savedKey;
         ADMIN_PIN = savedPin;
         loadDashboardData();
       }
     });
 
     async function handleLogin() {
-      const url = document.getElementById("inputScriptUrl").value.trim();
+      const url = document.getElementById("inputSupabaseUrl").value.trim();
+      const key = document.getElementById("inputAnonKey").value.trim();
       const pin = document.getElementById("inputPin").value.trim();
       const errEl = document.getElementById("loginErr");
 
-      if (!url.startsWith("http")) {
-        errEl.textContent = "올바른 Apps Script 웹 앱 URL을 입력하세요.";
+      if (!url.startsWith("http") || !key) {
+        errEl.textContent = "Supabase URL과 anon public 키를 정확히 입력하세요.";
         errEl.classList.remove("hidden");
         return;
       }
-      SCRIPT_URL = url;
+      SUPABASE_URL = url;
+      SUPABASE_ANON_KEY = key;
       ADMIN_PIN = pin;
       await loadDashboardData(true);
     }
@@ -326,21 +354,21 @@
     async function loadDashboardData(fromLogin = false) {
       const errEl = document.getElementById("loginErr");
       try {
-        const res = await fetch(`${SCRIPT_URL}?action=dashboard&pin=${encodeURIComponent(ADMIN_PIN)}`);
-        const data = await res.json();
+        const data = await callRpc("get_dashboard_data", { p_pin: ADMIN_PIN });
 
-        if (!data.ok) {
+        if (!data || !data.ok) {
           if (fromLogin) {
-            errEl.textContent = data.error || "로그인 실패";
+            errEl.textContent = (data && data.error) || "로그인 실패";
             errEl.classList.remove("hidden");
           } else {
-            alert(data.error || "데이터 로드 실패");
+            alert((data && data.error) || "데이터 로드 실패");
           }
           return;
         }
 
-        localStorage.setItem("shortener_script_url", SCRIPT_URL);
-        sessionStorage.setItem("shortener_admin_pin", ADMIN_PIN);
+        localStorage.setItem("sb_shortener_url", SUPABASE_URL);
+        localStorage.setItem("sb_shortener_key", SUPABASE_ANON_KEY);
+        sessionStorage.setItem("sb_shortener_pin", ADMIN_PIN);
         document.getElementById("loginBox").classList.add("hidden");
         document.getElementById("app").classList.remove("hidden");
 
@@ -355,7 +383,7 @@
         checkMyCurrentIp();
       } catch (e) {
         if (fromLogin) {
-          errEl.textContent = "서버 연결에 실패했습니다. 웹 앱 배포 권한('모든 사용자')을 확인하세요.";
+          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 1단계 SQL 실행 여부를 확인하세요.";
           errEl.classList.remove("hidden");
         }
       }
@@ -398,6 +426,10 @@
       }
     }
 
+    function toLocalDateStr(d) {
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+
     function setQuickDate(days) {
       const startEl = document.getElementById("filterStart");
       const endEl = document.getElementById("filterEnd");
@@ -410,8 +442,8 @@
       const end = new Date();
       const start = new Date();
       start.setDate(end.getDate() - days);
-      startEl.value = start.toISOString().slice(0, 10);
-      endEl.value = end.toISOString().slice(0, 10);
+      startEl.value = toLocalDateStr(start);
+      endEl.value = toLocalDateStr(end);
       renderAll();
     }
 
@@ -435,7 +467,6 @@
     function renderAll() {
       const { filteredLinks, filteredLogs } = getFilteredData();
 
-      // 1. KPI 계산
       const total = filteredLogs.length;
       const external = filteredLogs.filter(l => l.click_type === "EXTERNAL").length;
       const internal = filteredLogs.filter(l => l.click_type === "INTERNAL").length;
@@ -454,7 +485,6 @@
       document.getElementById("kpiBotRatio").textContent = pct(botDup);
       document.getElementById("kpiBotSub").textContent = `봇 ${bot}건 · 10초 내 중복 ${dup}건`;
 
-      // 2. 차트 & 테이블 렌더링
       renderCharts(filteredLogs);
       renderLinksTable(filteredLinks, filteredLogs);
       renderLogsTable();
@@ -462,7 +492,6 @@
     }
 
     function renderCharts(logs) {
-      // 일자별 분리 막대 차트
       const dateMap = {};
       logs.forEach(l => {
         const d = String(l.timestamp || "").slice(0, 10);
@@ -492,7 +521,6 @@
         }
       });
 
-      // 외부 클릭 OS 분포 도넛 차트
       const osMap = {};
       logs.filter(l => l.click_type === "EXTERNAL").forEach(l => {
         const os = l.os || "기타";
@@ -543,10 +571,10 @@
             <div class="font-mono text-xs font-bold text-blue-600">${escapeHtml(shortUrl)}</div>
             <div class="text-[11px] text-slate-400 truncate max-w-xs">${escapeHtml(link.target_url)}</div>
           </td>
-          <td class="py-3 px-3 text-right font-semibold">${total}</td>
-          <td class="py-3 px-3 text-right font-extrabold text-emerald-600 bg-emerald-50/40">${ext}</td>
-          <td class="py-3 px-3 text-right font-semibold text-blue-600">${intr}</td>
-          <td class="py-3 px-3 text-right text-amber-600">${botDup}</td>
+          <td class="py-3 px-3 text-right font-semibold">${total.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right font-extrabold text-emerald-600 bg-emerald-50/40">${ext.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right font-semibold text-blue-600">${intr.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right text-amber-600">${botDup.toLocaleString()}</td>
           <td class="py-3 px-4 text-center space-x-1">
             <button onclick="copyText('${shortUrl}', '발송용 단축 링크가 복사되었습니다.')"
               class="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs">발송용</button>
@@ -554,7 +582,7 @@
               class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs">테스트용</button>
           </td>
           <td class="py-3 px-3 text-center">
-            <button onclick="toggleLinkStatus('${id}')"
+            <button onclick="toggleLinkStatus('${escapeHtml(id)}')"
               class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
               ${isActive ? '활성' : '중지'}
             </button>
@@ -641,18 +669,13 @@
       btn.textContent = "생성중";
 
       try {
-        const res = await fetch(SCRIPT_URL, {
-          method: "POST",
-          body: JSON.stringify({
-            action: "create_link",
-            pin: ADMIN_PIN,
-            client: client,
-            campaign: campaign,
-            target_url: targetUrl,
-            id: slug
-          })
+        const data = await callRpc("create_link", {
+          p_pin: ADMIN_PIN,
+          p_id: slug,
+          p_client: client,
+          p_campaign: campaign,
+          p_target_url: targetUrl
         });
-        const data = await res.json();
         if (!data.ok) {
           alert(data.error || "생성 실패");
         } else {
@@ -669,10 +692,7 @@
     }
 
     async function toggleLinkStatus(id) {
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "toggle_link", pin: ADMIN_PIN, id })
-      });
+      await callRpc("toggle_link", { p_pin: ADMIN_PIN, p_id: id });
       await loadDashboardData();
     }
 
@@ -684,11 +704,7 @@
       const memo = prompt(`현재 IP(${MY_IP})를 내부 제외 목록에 등록합니다.\n메모를 입력하세요:`, "사무실/담당자 PC");
       if (memo === null) return;
 
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "add_ip", pin: ADMIN_PIN, ip: MY_IP, memo })
-      });
-      const data = await res.json();
+      const data = await callRpc("add_internal_ip", { p_pin: ADMIN_PIN, p_ip: MY_IP, p_memo: memo });
       if (!data.ok) alert(data.error);
       else await loadDashboardData();
     }
@@ -698,11 +714,7 @@
       const memo = document.getElementById("newIpMemo").value.trim();
       if (!ip) return alert("IP 주소를 입력하세요.");
 
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "add_ip", pin: ADMIN_PIN, ip, memo })
-      });
-      const data = await res.json();
+      const data = await callRpc("add_internal_ip", { p_pin: ADMIN_PIN, p_ip: ip, p_memo: memo });
       if (!data.ok) alert(data.error);
       else {
         document.getElementById("newIpAddr").value = "";
@@ -713,14 +725,10 @@
 
     async function deleteInternalIp(ip) {
       if (!confirm(`${ip} 주소를 제외 목록에서 삭제할까요?`)) return;
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "delete_ip", pin: ADMIN_PIN, ip })
-      });
+      await callRpc("delete_internal_ip", { p_pin: ADMIN_PIN, p_ip: ip });
       await loadDashboardData();
     }
 
-    // 엑셀(.xlsx) 리포트 다운로드
     function exportExcelReport() {
       const { filteredLinks, filteredLogs } = getFilteredData();
       const clientName = document.getElementById("filterClient").value;
@@ -762,7 +770,7 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "광고주_링크별_요약");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(logRows), "상세_클릭_로그");
-      XLSX.writeFile(wb, `단축URL_클릭리포트_${clientName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      XLSX.writeFile(wb, `단축URL_클릭리포트_${clientName}_${toLocalDateStr(new Date())}.xlsx`);
     }
 
     function switchTab(tab) {
