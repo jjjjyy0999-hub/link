@@ -12,7 +12,6 @@
 
   <script>
     const DEFAULT_SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co";
-    // ▼ 기존에 복사하신 sb_publishable_... 키를 넣어두면 로그인 창에 자동 입력됩니다
     const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
   </script>
 
@@ -21,7 +20,7 @@
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
       <div>
         <h1 class="text-xl font-bold text-slate-900">단축 URL 통합 관리 대시보드</h1>
-        <p class="text-sm text-slate-500 mt-1">Supabase 연결 정보와 관리자 비밀번호를 입력하세요.</p>
+        <p class="text-sm text-slate-500 mt-1">관리자 비밀번호를 입력해 접속하세요.</p>
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Project URL</label>
@@ -35,7 +34,7 @@
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">관리자 비밀번호 (PIN)</label>
-        <input id="inputPin" type="password" placeholder="설정한 관리자 비밀번호"
+        <input id="inputPin" type="password" placeholder="기본값: 1234"
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           onkeydown="if(event.key==='Enter') handleLogin()" />
       </div>
@@ -321,10 +320,9 @@
     }
 
     window.addEventListener("DOMContentLoaded", () => {
-      const savedUrl = localStorage.getItem("sb_shortener_url") ||
-        (DEFAULT_SUPABASE_URL.startsWith("http") ? DEFAULT_SUPABASE_URL : "");
-      const savedKey = localStorage.getItem("sb_shortener_key") ||
-        (!DEFAULT_SUPABASE_ANON_KEY.includes("여기에_") ? DEFAULT_SUPABASE_ANON_KEY : "");
+      const rawSavedUrl = localStorage.getItem("sb_shortener_url") || DEFAULT_SUPABASE_URL;
+      const savedUrl = rawSavedUrl.replace(/\/rest\/v1\/?$/i, "");
+      const savedKey = localStorage.getItem("sb_shortener_key") || DEFAULT_SUPABASE_ANON_KEY;
 
       if (savedUrl) document.getElementById("inputSupabaseUrl").value = savedUrl;
       if (savedKey) document.getElementById("inputAnonKey").value = savedKey;
@@ -393,7 +391,6 @@
       }
     }
 
-    // 활성화된 전체 단축 링크를 links.json 형식으로 복사
     function copyLinksJson() {
       const map = {};
       RAW_DATA.links.forEach(l => {
