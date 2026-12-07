@@ -38,6 +38,52 @@
     const SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
 
+    const COUNTRY_KR = {
+      "South Korea": "대한민국",
+      "Korea, Republic of": "대한민국",
+      "United States": "미국",
+      "Japan": "일본",
+      "China": "중국",
+      "Vietnam": "베트남",
+      "Taiwan": "대만",
+      "Philippines": "필리핀",
+      "Thailand": "태국",
+      "Singapore": "싱가포르",
+      "Canada": "캐나다",
+      "Australia": "호주"
+    };
+
+    const REGION_KR = {
+      "Seoul": "서울",
+      "Gyeonggi-do": "경기",
+      "Gyeonggi": "경기",
+      "Incheon": "인천",
+      "Busan": "부산",
+      "Daegu": "대구",
+      "Daejeon": "대전",
+      "Gwangju": "광주",
+      "Ulsan": "울산",
+      "Sejong": "세종",
+      "Sejong-si": "세종",
+      "Gangwon-do": "강원",
+      "Gangwon": "강원",
+      "Chungcheongbuk-do": "충북",
+      "Chungbuk": "충북",
+      "Chungcheongnam-do": "충남",
+      "Chungnam": "충남",
+      "Jeollabuk-do": "전북",
+      "Jeonbuk": "전북",
+      "Jeonbuk-do": "전북",
+      "Jeollanam-do": "전남",
+      "Jeonnam": "전남",
+      "Gyeongsangbuk-do": "경북",
+      "Gyeongbuk": "경북",
+      "Gyeongsangnam-do": "경남",
+      "Gyeongnam": "경남",
+      "Jeju-do": "제주",
+      "Jeju": "제주"
+    };
+
     async function callRpc(fnName, payload, keepalive = false) {
       const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/${fnName}`, {
         method: "POST",
@@ -52,7 +98,6 @@
       return res.json();
     }
 
-    // 1순위: 깃허브 CDN(links.json) 초고속 조회 -> 2순위: Supabase DB 예비 조회
     async function resolveDestination(id) {
       try {
         const cacheBucket = Math.floor(Date.now() / 60000);
@@ -63,10 +108,55 @@
             return { ok: true, target_url: linksMap[id].trim(), source: "CDN" };
           }
         }
-      } catch (e) {
-        // links.json 미생성 또는 일시 오류 시 DB 조회로 자동 전환
-      }
+      } catch (e) {}
       return callRpc("resolve_link", { p_id: id });
+    }
+
+    // 접속 IP + 국가 + 지역 동시 조회 (최대 650ms 제한으로 페이지 이동 지연 차단)
+    async function fetchVisitorGeo() {
+      const fallback = { ip: "unknown", country: "미확인", region: "미확인" };
+      const geoTask = (async () => {
+        try {
+          const r = await fetch("https://ipwho.is/");
+          const d = await r.json();
+          if (d && d.ip) {
+            const rawCountry = d.country || "미확인";
+            const rawRegion = d.region || d.city || "미확인";
+            return {
+              ip: d.ip,
+              country: COUNTRY_KR[rawCountry] || rawCountry,
+              region: REGION_KR[rawRegion] || rawRegion
+            };
+          }
+        } catch (e) {}
+
+        try {
+          const r2 = await fetch("https://api.ipify.org?format=json");
+          const d2 = await r2.json();
+          if (d2 && d2.ip) {
+            return { ip: d2.ip, country: "미확인", region: "미확인" };
+          }
+        } catch (e) {}
+        return fallback;
+      })();
+
+      return Promise.race([
+        geoTask,
+        new Promise(resolve => setTimeout(() => resolve(fallback), 650))
+      ]);
+    }
+
+    function appendClickSeqParam(rawUrl, seq) {
+      if (!seq) return rawUrl;
+      try {
+        const u = new URL(rawUrl);
+        if (!u.searchParams.has("_cid")) {
+          u.searchParams.set("_cid", String(seq));
+        }
+        return u.toString();
+      } catch (e) {
+        return rawUrl;
+      }
     }
 
     (async function redirectEngine() {
@@ -91,14 +181,11 @@
         return;
       }
 
-      const fetchTarget = resolveDestination(id);
-      const fetchIp = Promise.race([
-        fetch("https://api.ipify.org?format=json").then(r => r.json()).then(d => d.ip),
-        new Promise(resolve => setTimeout(() => resolve("unknown"), 600))
-      ]).catch(() => "unknown");
-
       try {
-        const [targetRes, visitorIp] = await Promise.all([fetchTarget, fetchIp]);
+        const [targetRes, geo] = await Promise.all([
+          resolveDestination(id),
+          fetchVisitorGeo()
+        ]);
 
         if (!targetRes || !targetRes.ok || !targetRes.target_url) {
           spinnerEl.style.display = "none";
@@ -109,18 +196,21 @@
 
         const logPromise = callRpc("log_click", {
           p_id: id,
-          p_ip: visitorIp,
+          p_ip: geo.ip,
           p_is_test: isTest,
           p_referrer: document.referrer || "직접 유입",
-          p_user_agent: navigator.userAgent
-        }, true).catch(() => {});
+          p_user_agent: navigator.userAgent,
+          p_country: geo.country,
+          p_region: geo.region
+        }, true).catch(() => null);
 
-        await Promise.race([
+        const logRes = await Promise.race([
           logPromise,
-          new Promise(resolve => setTimeout(resolve, 150))
+          new Promise(resolve => setTimeout(() => resolve(null), 200))
         ]);
 
-        window.location.replace(targetRes.target_url);
+        const finalUrl = appendClickSeqParam(targetRes.target_url, logRes && logRes.seq);
+        window.location.replace(finalUrl);
       } catch (e) {
         spinnerEl.style.display = "none";
         statusEl.className = "err";
