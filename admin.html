@@ -3,10 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>광고주 단축 URL & 분리 클릭 리포트 대시보드</title>
+  <title>광고주 단축 URL 성과 결과 리포트</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background-color: #ffffff !important; }
+      .print-shadow-none { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      .print-break-inside { break-inside: avoid; }
+    }
+  </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
@@ -19,7 +27,7 @@
   <div id="loginBox" class="fixed inset-0 bg-slate-900/70 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
       <div>
-        <h1 class="text-xl font-bold text-slate-900">단축 URL 통합 관리 대시보드</h1>
+        <h1 class="text-xl font-bold text-slate-900">단축 URL 통합 관리 & 결과 리포트</h1>
         <p class="text-sm text-slate-500 mt-1">관리자 비밀번호를 입력해 접속하세요.</p>
       </div>
       <div>
@@ -41,7 +49,7 @@
       <p id="loginErr" class="text-xs text-red-600 hidden"></p>
       <button onclick="handleLogin()"
         class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg text-sm transition">
-        대시보드 접속
+        리포트 대시보드 접속
       </button>
     </div>
   </div>
@@ -49,29 +57,34 @@
   <!-- 메인 대시보드 -->
   <div id="app" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
     <!-- 상단 헤더 -->
-    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
       <div>
         <div class="flex items-center gap-2">
           <span class="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-700 rounded-full">High-Traffic CDN+DB</span>
-          <h1 class="text-xl font-bold text-slate-900">광고주별 단축 링크 & 유효 클릭 리포트</h1>
+          <h1 class="text-xl font-bold text-slate-900">광고주별 단축 URL 유입 성과 결과 리포트</h1>
         </div>
         <p class="text-xs text-slate-500 mt-1">
-          현재 내 접속 IP: <span id="myCurrentIp" class="font-mono font-semibold text-slate-700">조회 중...</span>
-          <span id="myIpBadge" class="ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold"></span>
+          리포트 기준: <span id="reportHeaderMeta" class="font-semibold text-slate-700">전체 광고주 · 전체 기간</span>
+          <span class="no-print ml-3">| 내 IP: <span id="myCurrentIp" class="font-mono font-semibold text-slate-700">조회 중...</span>
+          <span id="myIpBadge" class="ml-1 px-2 py-0.5 rounded text-[11px] font-semibold"></span></span>
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <button onclick="window.print()"
+          class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold transition">
+          결과 리포트 인쇄 / PDF
+        </button>
+        <button onclick="exportExcelReport()"
+          class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition">
+          엑셀 리포트(.xlsx)
+        </button>
         <button onclick="copyLinksJson()"
           class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition">
           대량발송용 links.json 복사
         </button>
         <button onclick="registerMyCurrentIp()"
           class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition">
-          + 내 현재 IP 내부용으로 제외 등록
-        </button>
-        <button onclick="exportExcelReport()"
-          class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition">
-          엑셀 리포트(.xlsx) 다운로드
+          + 내 IP 제외 등록
         </button>
         <button onclick="loadDashboardData()"
           class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition">
@@ -81,7 +94,7 @@
     </header>
 
     <!-- 필터 바 (광고주 & 기간) -->
-    <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-end gap-4">
+    <section class="no-print bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-end gap-4">
       <div class="min-w-[200px] flex-1">
         <label class="block text-xs font-semibold text-slate-600 mb-1">광고주 선택</label>
         <select id="filterClient" onchange="renderAll()"
@@ -107,71 +120,163 @@
       </div>
     </section>
 
-    <!-- KPI 카드 4종 (분리 집계) -->
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-        <p class="text-xs font-semibold text-slate-500">전체 누적 클릭수</p>
-        <p id="kpiTotal" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
-        <p class="text-xs text-slate-400 mt-1">내부·봇·외부 모두 포함</p>
+    <!-- 광고주 보고용 자동 요약 인사이트 배너 -->
+    <section class="bg-gradient-to-r from-blue-50 to-emerald-50 border border-blue-200 p-5 rounded-2xl print-break-inside">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="px-2 py-0.5 text-[11px] font-bold bg-blue-600 text-white rounded">REPORT SUMMARY</span>
+        <h2 class="text-sm font-bold text-slate-900">캠페인 유입 결과 핵심 브리핑</h2>
       </div>
-      <div class="bg-white p-5 rounded-2xl shadow-sm border-2 border-emerald-500">
+      <p id="autoSummaryText" class="text-sm text-slate-700 leading-relaxed">
+        데이터를 불러오는 중입니다...
+      </p>
+    </section>
+
+    <!-- KPI 카드 5종 -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 print-break-inside">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border-2 border-emerald-500 print-shadow-none">
         <div class="flex items-center justify-between">
-          <p class="text-xs font-bold text-emerald-700">실제 외부 고객 클릭 (유효)</p>
-          <span id="kpiExtRatio" class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">0%</span>
+          <p class="text-xs font-bold text-emerald-700">실제 외부 고객 클릭</p>
+          <span id="kpiExtRatio" class="text-[11px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">0%</span>
         </div>
-        <p id="kpiExternal" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
-        <p class="text-xs text-slate-500 mt-1">광고주 보고용 순수 고객 유입</p>
+        <p id="kpiExternal" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+        <p class="text-[11px] text-slate-500 mt-1">전체 <span id="kpiTotalInline">0</span>건 중 유효 유입</p>
       </div>
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
         <div class="flex items-center justify-between">
-          <p class="text-xs font-semibold text-blue-700">우리 회사 내부/테스트 클릭</p>
-          <span id="kpiIntRatio" class="text-xs font-semibold bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">0%</span>
+          <p class="text-xs font-semibold text-slate-600">순 방문자수 (UV)</p>
+          <span id="kpiRepeatBadge" class="text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full">재클릭 0명</span>
         </div>
-        <p id="kpiInternal" class="text-3xl font-extrabold text-blue-600 mt-1">0</p>
-        <p class="text-xs text-slate-400 mt-1">등록 IP 및 ?test=1 접속분</p>
+        <p id="kpiUniqueVisitors" class="text-2xl font-extrabold text-slate-900 mt-1">0명</p>
+        <p id="kpiAvgClicksPerUser" class="text-[11px] text-slate-500 mt-1">1인당 평균 0.0회 클릭</p>
       </div>
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-        <div class="flex items-center justify-between">
-          <p class="text-xs font-semibold text-amber-700">미리보기 봇 / 중복 클릭</p>
-          <span id="kpiBotRatio" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">0%</span>
-        </div>
-        <p id="kpiBotDup" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
-        <p id="kpiBotSub" class="text-xs text-slate-400 mt-1">봇 0건 · 10초 내 중복 0건</p>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+        <p class="text-xs font-semibold text-slate-600">안드로이드 vs 아이폰</p>
+        <p id="kpiMobileSplit" class="text-lg font-extrabold text-slate-900 mt-1.5">안드로이드 0 · 아이폰 0</p>
+        <p id="kpiMobileRatioSub" class="text-[11px] text-slate-500 mt-1">PC 유입 0건</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+        <p class="text-xs font-semibold text-slate-600">평균 랜딩 체류시간</p>
+        <p id="kpiAvgDwell" class="text-2xl font-extrabold text-indigo-600 mt-1">-</p>
+        <p id="kpiDwellSub" class="text-[11px] text-slate-400 mt-1">랜딩 스크립트 연동 시 집계</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+        <p class="text-xs font-semibold text-slate-600">내부 / 봇 / 중복 제외</p>
+        <p id="kpiExcludedTotal" class="text-2xl font-extrabold text-slate-700 mt-1">0</p>
+        <p id="kpiExcludedSub" class="text-[11px] text-slate-400 mt-1">내부 0 · 봇 0 · 중복 0</p>
       </div>
     </section>
 
     <!-- 탭 네비게이션 -->
-    <div class="border-b border-slate-200 flex gap-6 text-sm font-semibold">
+    <div class="no-print border-b border-slate-200 flex flex-wrap gap-6 text-sm font-semibold">
       <button onclick="switchTab('overview')" id="tab-overview" class="pb-3 border-b-2 border-blue-600 text-blue-600">
-        광고주별 링크 관리 & 추이
+        결과 리포트 & 링크 관리
+      </button>
+      <button onclick="switchTab('visitors')" id="tab-visitors" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        방문자별 클릭 횟수 & 체류시간
       </button>
       <button onclick="switchTab('logs')" id="tab-logs" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
-        상세 클릭 로그 (IP/기기별)
+        상세 클릭 로그
+      </button>
+      <button onclick="switchTab('dwell')" id="tab-dwell" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        체류시간 추적 설정
       </button>
       <button onclick="switchTab('ips')" id="tab-ips" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
         내부 제외 IP 관리
       </button>
     </div>
 
-    <!-- [탭 1] 광고주별 링크 관리 & 차트 -->
+    <!-- [탭 1] 결과 리포트 & 링크 관리 -->
     <div id="panel-overview" class="space-y-6">
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <h2 class="text-sm font-bold text-slate-800 mb-3">일자별 클릭 추이 (외부 고객 vs 내부/봇 분리)</h2>
-          <div class="h-64">
+      <!-- 차트 1행: 일자별 추이 + 시간대별(00~23시) 추이 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 print-break-inside">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">일자별 클릭 추이 (외부 고객 vs 내부/봇)</h2>
+          <div class="h-60">
             <canvas id="dailyChart"></canvas>
           </div>
         </div>
-        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <h2 class="text-sm font-bold text-slate-800 mb-3">실제 외부 고객 기기/OS 비율</h2>
-          <div class="h-64 flex items-center justify-center">
-            <canvas id="osChart"></canvas>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800">시간대별 유효 클릭 추이 (00시 ~ 23시)</h2>
+            <span id="peakHourBadge" class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">피크: -</span>
+          </div>
+          <div class="h-60">
+            <canvas id="hourlyChart"></canvas>
           </div>
         </div>
       </div>
 
-      <!-- 새 단축 링크 발급 폼 -->
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+      <!-- 차트 2행: 접속 기기/OS + 유입 앱/브라우저 + 요일별 추이 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 print-break-inside">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">접속 기기 / OS (안드로이드 vs 아이폰)</h2>
+          <div class="h-56 flex items-center justify-center">
+            <canvas id="osChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">유입 앱 / 브라우저 분포</h2>
+          <div class="h-56 flex items-center justify-center">
+            <canvas id="browserChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 print-shadow-none">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">요일별 유효 클릭 패턴</h2>
+          <div class="h-56">
+            <canvas id="weekdayChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 지역별 & 국가별 유입 리포트 표 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 print-break-inside">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print-shadow-none">
+          <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800">국내·외 지역별 유효 클릭 분포</h2>
+            <span class="text-xs text-slate-400">실제 외부 고객 기준</span>
+          </div>
+          <div class="overflow-x-auto max-h-72">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <th class="py-2.5 px-4">순위</th>
+                  <th class="py-2.5 px-4">지역 (시/도)</th>
+                  <th class="py-2.5 px-4 text-right">유효 클릭수</th>
+                  <th class="py-2.5 px-4 text-right">비중</th>
+                </tr>
+              </thead>
+              <tbody id="regionTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print-shadow-none">
+          <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800">국가별 유효 클릭 분포</h2>
+            <span class="text-xs text-slate-400">실제 외부 고객 기준</span>
+          </div>
+          <div class="overflow-x-auto max-h-72">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <th class="py-2.5 px-4">순위</th>
+                  <th class="py-2.5 px-4">접속 국가</th>
+                  <th class="py-2.5 px-4 text-right">유효 클릭수</th>
+                  <th class="py-2.5 px-4 text-right">비중</th>
+                </tr>
+              </thead>
+              <tbody id="countryTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 새 단축 링크 발급 폼 (인쇄 시 숨김) -->
+      <div class="no-print bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
         <h2 class="text-sm font-bold text-slate-800 mb-3">새 단축 링크 발급</h2>
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div class="md:col-span-2">
@@ -199,11 +304,11 @@
         </div>
       </div>
 
-      <!-- 광고주별 단축 링크 리스트 테이블 -->
-      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <!-- 광고주별 단축 링크 성과 요약 테이블 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print-shadow-none print-break-inside">
         <div class="p-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 class="text-sm font-bold text-slate-800">광고주별 단축 URL 목록 및 분리 클릭 성과</h2>
-          <span class="text-xs text-slate-500">* 대량 발송 전에는 상단 <strong>[대량발송용 links.json 복사]</strong>로 깃허브 파일을 갱신해 주세요.</span>
+          <h2 class="text-sm font-bold text-slate-800">광고주별 단축 URL 성과 요약표</h2>
+          <span class="no-print text-xs text-slate-500">* 대량 발송 전에는 상단 <strong>[대량발송용 links.json 복사]</strong>로 깃허브 파일을 갱신해 주세요.</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -214,10 +319,12 @@
                 <th class="py-3 px-4">단축 링크 / 원본 URL</th>
                 <th class="py-3 px-3 text-right">전체</th>
                 <th class="py-3 px-3 text-right text-emerald-700 font-bold">외부(유효)</th>
+                <th class="py-3 px-3 text-right text-purple-700">순방문(UV)</th>
+                <th class="py-3 px-3 text-right text-indigo-600">평균체류</th>
                 <th class="py-3 px-3 text-right text-blue-600">내부</th>
                 <th class="py-3 px-3 text-right text-amber-600">봇/중복</th>
-                <th class="py-3 px-4 text-center">링크 복사</th>
-                <th class="py-3 px-3 text-center">상태</th>
+                <th class="no-print py-3 px-4 text-center">링크 복사</th>
+                <th class="no-print py-3 px-3 text-center">상태</th>
               </tr>
             </thead>
             <tbody id="linksTableBody" class="divide-y divide-slate-100"></tbody>
@@ -226,7 +333,39 @@
       </div>
     </div>
 
-    <!-- [탭 2] 상세 클릭 로그 -->
+    <!-- [탭 2] 방문자별 클릭 횟수 & 체류시간 -->
+    <div id="panel-visitors" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">방문자(IP)별 클릭 횟수 및 체류시간 순위 (실제 외부 고객 기준)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">동일 IP에서 여러 번 클릭한 반복 관심 고객을 상단에 표시합니다.</p>
+        </div>
+        <select id="filterRepeatOnly" onchange="renderVisitorsTable()"
+          class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+          <option value="ALL">전체 방문자 보기</option>
+          <option value="REPEAT">2회 이상 반복 클릭자만 보기</option>
+        </select>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <th class="py-2.5 px-4">순위</th>
+              <th class="py-2.5 px-4">방문자 IP</th>
+              <th class="py-2.5 px-4">국가 / 지역</th>
+              <th class="py-2.5 px-4">기기 / OS / 앱</th>
+              <th class="py-2.5 px-4 text-right">총 클릭 횟수</th>
+              <th class="py-2.5 px-4 text-right">최대 체류시간</th>
+              <th class="py-2.5 px-4">최초 클릭 일시</th>
+              <th class="py-2.5 px-4">최근 클릭 일시</th>
+            </tr>
+          </thead>
+          <tbody id="visitorsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- [탭 3] 상세 클릭 로그 -->
     <div id="panel-logs" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-sm font-bold text-slate-800">상세 클릭 로그 (최근 300건 표시 / 엑셀은 전체 출력)</h2>
@@ -245,11 +384,14 @@
             <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
               <th class="py-2.5 px-3">클릭 일시</th>
               <th class="py-2.5 px-3">광고주</th>
-              <th class="py-2.5 px-3">단축코드</th>
+              <th class="py-2.5 px-3">코드</th>
               <th class="py-2.5 px-3">구분</th>
-              <th class="py-2.5 px-3">접속 IP</th>
+              <th class="py-2.5 px-3">회차</th>
+              <th class="py-2.5 px-3 text-right">체류시간</th>
+              <th class="py-2.5 px-3">국가 / 지역</th>
               <th class="py-2.5 px-3">기기 / OS</th>
-              <th class="py-2.5 px-3">유입경로 (Referrer)</th>
+              <th class="py-2.5 px-3">앱 / 브라우저</th>
+              <th class="py-2.5 px-3">접속 IP</th>
             </tr>
           </thead>
           <tbody id="logsTableBody" class="divide-y divide-slate-100"></tbody>
@@ -257,7 +399,50 @@
       </div>
     </div>
 
-    <!-- [탭 3] 내부 IP 관리 -->
+    <!-- [탭 4] 체류시간 추적 설정 가이드 -->
+    <div id="panel-dwell" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">랜딩페이지 체류시간(초) 측정 안내 및 연동 코드</h2>
+        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+          단축 링크를 통해 이동한 페이지가 <strong>자사 제작 랜딩페이지(아임웹, 카페24, GitHub Pages, 자체 HTML 등)</strong>인 경우, 아래 스크립트를 랜딩페이지의 <code class="bg-slate-100 px-1 rounded">&lt;/body&gt;</code> 직전(또는 공통 푸터 스크립트)에 붙여넣으면 고객이 몇 초까지 머물렀는지 자동 기록됩니다.<br/>
+          * 외부 광고주 소유 홈페이지처럼 코드를 심을 수 없는 사이트는 보안 정책상 체류시간 측정이 불가합니다.
+        </p>
+      </div>
+      <div class="relative">
+        <pre id="dwellSnippetCode" class="bg-slate-900 text-emerald-300 text-xs p-4 rounded-xl overflow-x-auto font-mono leading-relaxed">&lt;script&gt;
+(function() {
+  const cid = new URLSearchParams(location.search).get("_cid");
+  if (!cid) return;
+  const start = Date.now();
+  let sent = false;
+  function sendDwell() {
+    if (sent) return;
+    const sec = Math.round((Date.now() - start) / 1000);
+    if (sec &lt; 1) return;
+    sent = true;
+    fetch("https://ekyjckeejvgrwgqidflf.supabase.co/rest/v1/rpc/update_dwell_time", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54",
+        "Authorization": "Bearer sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54"
+      },
+      body: JSON.stringify({ p_seq: Number(cid), p_seconds: sec }),
+      keepalive: true
+    }).catch(function() {});
+  }
+  document.addEventListener("visibilitychange", function() { if (document.visibilityState === "hidden") sendDwell(); });
+  window.addEventListener("pagehide", sendDwell);
+})();
+&lt;/script&gt;</pre>
+        <button onclick="copyDwellSnippet()"
+          class="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">
+          체류시간 추적 스크립트 복사
+        </button>
+      </div>
+    </div>
+
+    <!-- [탭 5] 내부 IP 관리 -->
     <div id="panel-ips" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-bold text-slate-800">내부 제외 IP 관리</h2>
@@ -298,8 +483,7 @@
     let ADMIN_PIN = "";
     let RAW_DATA = { links: [], logs: [], ips: [] };
     let MY_IP = "";
-    let dailyChartInstance = null;
-    let osChartInstance = null;
+    let charts = {};
 
     const BASE_SHORT_URL = window.location.href.split("?")[0].replace(/admin\.html$/i, "");
 
@@ -313,9 +497,7 @@
         },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     }
 
@@ -385,7 +567,7 @@
         checkMyCurrentIp();
       } catch (e) {
         if (fromLogin) {
-          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 SQL 실행 여부를 확인하세요.";
+          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 1단계 SQL 실행 여부를 확인하세요.";
           errEl.classList.remove("hidden");
         }
       }
@@ -402,10 +584,15 @@
       navigator.clipboard.writeText(jsonStr).then(() => {
         alert(
           `활성 링크 ${Object.keys(map).length}건의 links.json 코드가 복사되었습니다!\n\n` +
-          `[적용 방법]\n` +
-          `1. 깃허브 저장소(jjjjyy0999-hub/link)의 links.json 파일을 엽니다.\n` +
-          `2. 전체 선택 후 붙여넣고 Commit changes를 누르면 1분 뒤 초고속 CDN 이동이 적용됩니다.`
+          `깃허브 저장소(jjjjyy0999-hub/link)의 links.json 파일에 붙여넣고 Commit changes를 누르세요.`
         );
+      });
+    }
+
+    function copyDwellSnippet() {
+      const code = document.getElementById("dwellSnippetCode").textContent;
+      navigator.clipboard.writeText(code).then(() => {
+        alert("체류시간 추적 스크립트가 복사되었습니다!\n자사 랜딩페이지의 </body> 태그 바로 위에 붙여넣으세요.");
       });
     }
 
@@ -419,10 +606,10 @@
         const badge = document.getElementById("myIpBadge");
         if (isRegistered) {
           badge.textContent = "내부 IP 등록됨";
-          badge.className = "ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-100 text-blue-700";
+          badge.className = "ml-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-100 text-blue-700";
         } else {
           badge.textContent = "미등록 (외부로 집계됨)";
-          badge.className = "ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-700";
+          badge.className = "ml-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-700";
         }
       } catch (e) {
         document.getElementById("myCurrentIp").textContent = "확인 불가";
@@ -481,39 +668,134 @@
         return true;
       });
 
-      return { filteredLinks, filteredLogs };
+      // 각 로그에 동일 IP의 누적 클릭 회차(1회차, 2회차...) 계산 부여
+      const ipCounter = {};
+      const enrichedLogs = filteredLogs.map(log => {
+        const key = `${log.id}__${log.ip}`;
+        ipCounter[key] = (ipCounter[key] || 0) + 1;
+        return { ...log, visit_num: ipCounter[key] };
+      });
+
+      return { filteredLinks, filteredLogs: enrichedLogs };
+    }
+
+    function formatSeconds(sec) {
+      if (sec === null || sec === undefined || isNaN(sec)) return "-";
+      const s = Number(sec);
+      if (s < 60) return `${s}초`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return rem > 0 ? `${m}분 ${rem}초` : `${m}분`;
     }
 
     function renderAll() {
       const { filteredLinks, filteredLogs } = getFilteredData();
+      const clientVal = document.getElementById("filterClient").value;
+      const startVal = document.getElementById("filterStart").value;
+      const endVal = document.getElementById("filterEnd").value;
+
+      const clientLabel = clientVal === "ALL" ? "전체 광고주" : clientVal;
+      const periodLabel = (startVal || endVal) ? `${startVal || "처음"} ~ ${endVal || "현재"}` : "전체 기간";
+      document.getElementById("reportHeaderMeta").textContent = `${clientLabel} · ${periodLabel}`;
 
       const total = filteredLogs.length;
-      const external = filteredLogs.filter(l => l.click_type === "EXTERNAL").length;
+      const extLogs = filteredLogs.filter(l => l.click_type === "EXTERNAL");
+      const external = extLogs.length;
       const internal = filteredLogs.filter(l => l.click_type === "INTERNAL").length;
       const bot = filteredLogs.filter(l => l.click_type === "BOT").length;
       const dup = filteredLogs.filter(l => l.click_type === "DUPLICATE").length;
-      const botDup = bot + dup;
+
+      // 순 방문자(UV) 및 반복 클릭자 계산
+      const uvMap = {};
+      extLogs.forEach(l => {
+        const ip = l.ip || "unknown";
+        uvMap[ip] = (uvMap[ip] || 0) + 1;
+      });
+      const uniqueCount = Object.keys(uvMap).length;
+      const repeatCount = Object.values(uvMap).filter(cnt => cnt >= 2).length;
+      const avgPerUser = uniqueCount > 0 ? (external / uniqueCount).toFixed(1) : "0.0";
+
+      // 안드로이드 vs 아이폰 vs PC
+      const androidCnt = extLogs.filter(l => String(l.os).includes("안드로이드")).length;
+      const iphoneCnt = extLogs.filter(l => String(l.os).includes("아이폰") || String(l.os).includes("아이패드")).length;
+      const pcCnt = extLogs.filter(l => l.device === "PC").length;
+
+      // 평균 체류시간 계산
+      const dwellList = extLogs.map(l => l.dwell_seconds).filter(v => v !== null && v !== undefined && Number(v) > 0);
+      const avgDwell = dwellList.length > 0
+        ? Math.round(dwellList.reduce((a, b) => a + Number(b), 0) / dwellList.length)
+        : null;
 
       const pct = (n) => total > 0 ? Math.round((n / total) * 100) + "%" : "0%";
 
-      document.getElementById("kpiTotal").textContent = total.toLocaleString();
       document.getElementById("kpiExternal").textContent = external.toLocaleString();
       document.getElementById("kpiExtRatio").textContent = pct(external);
-      document.getElementById("kpiInternal").textContent = internal.toLocaleString();
-      document.getElementById("kpiIntRatio").textContent = pct(internal);
-      document.getElementById("kpiBotDup").textContent = botDup.toLocaleString();
-      document.getElementById("kpiBotRatio").textContent = pct(botDup);
-      document.getElementById("kpiBotSub").textContent = `봇 ${bot}건 · 10초 내 중복 ${dup}건`;
+      document.getElementById("kpiTotalInline").textContent = total.toLocaleString();
 
-      renderCharts(filteredLogs);
+      document.getElementById("kpiUniqueVisitors").textContent = `${uniqueCount.toLocaleString()}명`;
+      document.getElementById("kpiRepeatBadge").textContent = `재클릭 ${repeatCount.toLocaleString()}명`;
+      document.getElementById("kpiAvgClicksPerUser").textContent = `1인당 평균 ${avgPerUser}회 클릭`;
+
+      document.getElementById("kpiMobileSplit").textContent = `안드로이드 ${androidCnt} · 아이폰 ${iphoneCnt}`;
+      document.getElementById("kpiMobileRatioSub").textContent = `PC 유입 ${pcCnt.toLocaleString()}건`;
+
+      document.getElementById("kpiAvgDwell").textContent = avgDwell !== null ? formatSeconds(avgDwell) : "-";
+      document.getElementById("kpiDwellSub").textContent = dwellList.length > 0
+        ? `체류 측정된 ${dwellList.length.toLocaleString()}건 평균`
+        : "랜딩 스크립트 연동 시 집계";
+
+      document.getElementById("kpiExcludedTotal").textContent = (internal + bot + dup).toLocaleString();
+      document.getElementById("kpiExcludedSub").textContent = `내부 ${internal} · 봇 ${bot} · 중복 ${dup}`;
+
+      // 시간대 / 지역 집계 후 요약 문장 생성
+      const hourCounts = Array(24).fill(0);
+      const regionCounts = {};
+      extLogs.forEach(l => {
+        const hourStr = String(l.timestamp || "").slice(11, 13);
+        const h = parseInt(hourStr, 10);
+        if (!isNaN(h) && h >= 0 && h < 24) hourCounts[h]++;
+        const reg = l.region && l.region !== "미확인" ? l.region : (l.country || "미확인");
+        regionCounts[reg] = (regionCounts[reg] || 0) + 1;
+      });
+
+      const maxHourVal = Math.max(...hourCounts);
+      const peakHour = maxHourVal > 0 ? hourCounts.indexOf(maxHourVal) : null;
+      document.getElementById("peakHourBadge").textContent = peakHour !== null ? `피크: ${String(peakHour).padStart(2, "0")}시 (${maxHourVal}건)` : "피크: -";
+
+      const topRegions = Object.entries(regionCounts).sort((a, b) => b[1] - a[1]).slice(0, 2);
+      const mobileTotal = androidCnt + iphoneCnt;
+      const mobileShare = external > 0 ? Math.round((mobileTotal / external) * 100) : 0;
+
+      if (external === 0) {
+        document.getElementById("autoSummaryText").textContent =
+          `${clientLabel} (${periodLabel}) 기준 아직 집계된 실제 외부 고객 클릭이 없습니다. 단축 링크 발송 후 데이터가 수집되면 유입 요약 리포트가 자동 생성됩니다.`;
+      } else {
+        const peakText = peakHour !== null ? `클릭이 가장 집중된 시간대는 ${String(peakHour).padStart(2, "0")}시~${String((peakHour + 1) % 24).padStart(2, "0")}시(${maxHourVal}건)이며, ` : "";
+        const regText = topRegions.length > 0 ? `주요 유입 지역은 ${topRegions.map(([r, c]) => `${r}(${Math.round((c / external) * 100)}%)`).join(", ")} 순입니다.` : "";
+        const dwellText = avgDwell !== null ? ` 평균 랜딩 체류시간은 ${formatSeconds(avgDwell)}로 측정되었습니다.` : "";
+        document.getElementById("autoSummaryText").textContent =
+          `${clientLabel} (${periodLabel}) 캠페인에서 총 ${external.toLocaleString()}건의 유효 외부 클릭(순 방문자 ${uniqueCount.toLocaleString()}명, 재클릭 ${repeatCount.toLocaleString()}명)이 발생했습니다. 전체 유입 중 모바일 비중은 ${mobileShare}%(안드로이드 ${androidCnt}건, 아이폰 ${iphoneCnt}건)이며, ${peakText}${regText}${dwellText}`;
+      }
+
+      renderCharts(filteredLogs, extLogs, hourCounts);
+      renderGeoTables(extLogs);
       renderLinksTable(filteredLinks, filteredLogs);
+      renderVisitorsTable();
       renderLogsTable();
       renderIpsTable();
     }
 
-    function renderCharts(logs) {
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    function renderCharts(allLogs, extLogs, hourCounts) {
+      // 1. 일자별 차트
       const dateMap = {};
-      logs.forEach(l => {
+      allLogs.forEach(l => {
         const d = String(l.timestamp || "").slice(0, 10);
         if (!d) return;
         if (!dateMap[d]) dateMap[d] = { EXTERNAL: 0, INTERNAL: 0, OTHER: 0 };
@@ -521,10 +803,9 @@
         else if (l.click_type === "INTERNAL") dateMap[d].INTERNAL++;
         else dateMap[d].OTHER++;
       });
-
       const dates = Object.keys(dateMap).sort();
-      if (dailyChartInstance) dailyChartInstance.destroy();
-      dailyChartInstance = new Chart(document.getElementById("dailyChart"), {
+      destroyChart("daily");
+      charts.daily = new Chart(document.getElementById("dailyChart"), {
         type: "bar",
         data: {
           labels: dates,
@@ -541,24 +822,134 @@
         }
       });
 
+      // 2. 시간대별(00~23시) 차트
+      const hourLabels = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}시`);
+      destroyChart("hourly");
+      charts.hourly = new Chart(document.getElementById("hourlyChart"), {
+        type: "bar",
+        data: {
+          labels: hourLabels,
+          datasets: [{
+            label: "유효 외부 클릭수",
+            data: hourCounts,
+            backgroundColor: "#2563eb",
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+
+      // 3. 기기/OS 도넛 차트
       const osMap = {};
-      logs.filter(l => l.click_type === "EXTERNAL").forEach(l => {
+      extLogs.forEach(l => {
         const os = l.os || "기타";
         osMap[os] = (osMap[os] || 0) + 1;
       });
       const osLabels = Object.keys(osMap);
-      if (osChartInstance) osChartInstance.destroy();
-      osChartInstance = new Chart(document.getElementById("osChart"), {
+      destroyChart("os");
+      charts.os = new Chart(document.getElementById("osChart"), {
         type: "doughnut",
         data: {
           labels: osLabels.length ? osLabels : ["데이터 없음"],
           datasets: [{
             data: osLabels.length ? osLabels.map(k => osMap[k]) : [1],
-            backgroundColor: ["#10b981", "#3b82f6", "#6366f1", "#f59e0b", "#94a3b8"]
+            backgroundColor: ["#10b981", "#3b82f6", "#8b5cf6", "#f59e0b", "#64748b"]
           }]
         },
         options: { responsive: true, maintainAspectRatio: false }
       });
+
+      // 4. 유입 앱/브라우저 도넛 차트
+      const brMap = {};
+      extLogs.forEach(l => {
+        const br = l.browser || "기타";
+        brMap[br] = (brMap[br] || 0) + 1;
+      });
+      const brLabels = Object.keys(brMap);
+      destroyChart("browser");
+      charts.browser = new Chart(document.getElementById("browserChart"), {
+        type: "doughnut",
+        data: {
+          labels: brLabels.length ? brLabels : ["데이터 없음"],
+          datasets: [{
+            data: brLabels.length ? brLabels.map(k => brMap[k]) : [1],
+            backgroundColor: ["#facc15", "#22c55e", "#3b82f6", "#ec4899", "#6366f1", "#94a3b8"]
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      // 5. 요일별 차트 (월~일)
+      const dayNames = ["월", "화", "수", "목", "금", "토", "일"];
+      const dayCounts = Array(7).fill(0);
+      extLogs.forEach(l => {
+        const dateStr = String(l.timestamp || "").slice(0, 10);
+        if (!dateStr) return;
+        const jsDay = new Date(`${dateStr}T00:00:00`).getDay(); // 0=일..6=토
+        const idx = jsDay === 0 ? 6 : jsDay - 1;
+        dayCounts[idx]++;
+      });
+      destroyChart("weekday");
+      charts.weekday = new Chart(document.getElementById("weekdayChart"), {
+        type: "bar",
+        data: {
+          labels: dayNames,
+          datasets: [{
+            label: "요일별 유효 클릭",
+            data: dayCounts,
+            backgroundColor: "#0d9488",
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function renderGeoTables(extLogs) {
+      const total = extLogs.length;
+      const regionMap = {};
+      const countryMap = {};
+
+      extLogs.forEach(l => {
+        const c = l.country || "미확인";
+        const r = l.region || "미확인";
+        countryMap[c] = (countryMap[c] || 0) + 1;
+        regionMap[r] = (regionMap[r] || 0) + 1;
+      });
+
+      const fillTable = (tbodyId, entries, emptyMsg) => {
+        const tbody = document.getElementById(tbodyId);
+        tbody.innerHTML = "";
+        if (entries.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">${emptyMsg}</td></tr>`;
+          return;
+        }
+        entries.forEach(([name, count], idx) => {
+          const share = total > 0 ? ((count / total) * 100).toFixed(1) : "0.0";
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50";
+          tr.innerHTML = `
+            <td class="py-2 px-4 font-mono text-slate-400">${idx + 1}</td>
+            <td class="py-2 px-4 font-semibold text-slate-800">${escapeHtml(name)}</td>
+            <td class="py-2 px-4 text-right font-bold text-blue-600">${count.toLocaleString()}건</td>
+            <td class="py-2 px-4 text-right text-slate-600">${share}%</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      };
+
+      fillTable("regionTableBody", Object.entries(regionMap).sort((a, b) => b[1] - a[1]), "지역 데이터가 없습니다.");
+      fillTable("countryTableBody", Object.entries(countryMap).sort((a, b) => b[1] - a[1]), "국가 데이터가 없습니다.");
     }
 
     function renderLinksTable(links, logs) {
@@ -566,7 +957,7 @@
       tbody.innerHTML = "";
 
       if (links.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">등록된 단축 링크가 없습니다.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">등록된 단축 링크가 없습니다.</td></tr>`;
         return;
       }
 
@@ -574,9 +965,14 @@
         const id = String(link.id).trim();
         const linkLogs = logs.filter(l => String(l.id).trim() === id);
         const total = linkLogs.length;
-        const ext = linkLogs.filter(l => l.click_type === "EXTERNAL").length;
+        const extLogs = linkLogs.filter(l => l.click_type === "EXTERNAL");
+        const ext = extLogs.length;
+        const uv = new Set(extLogs.map(l => l.ip)).size;
         const intr = linkLogs.filter(l => l.click_type === "INTERNAL").length;
         const botDup = total - ext - intr;
+
+        const dwells = extLogs.map(l => l.dwell_seconds).filter(v => v !== null && v !== undefined && Number(v) > 0);
+        const avgDwell = dwells.length > 0 ? formatSeconds(Math.round(dwells.reduce((a, b) => a + Number(b), 0) / dwells.length)) : "-";
 
         const shortUrl = `${BASE_SHORT_URL}?id=${encodeURIComponent(id)}`;
         const testUrl = `${shortUrl}&test=1`;
@@ -593,20 +989,82 @@
           </td>
           <td class="py-3 px-3 text-right font-semibold">${total.toLocaleString()}</td>
           <td class="py-3 px-3 text-right font-extrabold text-emerald-600 bg-emerald-50/40">${ext.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right font-semibold text-purple-700">${uv.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right text-indigo-600 font-semibold">${avgDwell}</td>
           <td class="py-3 px-3 text-right font-semibold text-blue-600">${intr.toLocaleString()}</td>
           <td class="py-3 px-3 text-right text-amber-600">${botDup.toLocaleString()}</td>
-          <td class="py-3 px-4 text-center space-x-1">
+          <td class="no-print py-3 px-4 text-center space-x-1">
             <button onclick="copyText('${shortUrl}', '발송용 단축 링크가 복사되었습니다.')"
               class="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs">발송용</button>
             <button onclick="copyText('${testUrl}', '내부 테스트용 링크(&test=1)가 복사되었습니다.')"
               class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs">테스트용</button>
           </td>
-          <td class="py-3 px-3 text-center">
+          <td class="no-print py-3 px-3 text-center">
             <button onclick="toggleLinkStatus('${escapeHtml(id)}')"
               class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
               ${isActive ? '활성' : '중지'}
             </button>
           </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderVisitorsTable() {
+      const { filteredLogs } = getFilteredData();
+      const repeatOnly = document.getElementById("filterRepeatOnly").value === "REPEAT";
+      const extLogs = filteredLogs.filter(l => l.click_type === "EXTERNAL");
+      const tbody = document.getElementById("visitorsTableBody");
+      tbody.innerHTML = "";
+
+      const visitorMap = {};
+      extLogs.forEach(l => {
+        const ip = l.ip || "unknown";
+        if (!visitorMap[ip]) {
+          visitorMap[ip] = {
+            ip,
+            country: l.country || "미확인",
+            region: l.region || "미확인",
+            os: l.os || "기타",
+            browser: l.browser || "기타",
+            count: 0,
+            maxDwell: null,
+            firstAt: l.timestamp,
+            lastAt: l.timestamp
+          };
+        }
+        const v = visitorMap[ip];
+        v.count++;
+        if (l.dwell_seconds !== null && l.dwell_seconds !== undefined) {
+          v.maxDwell = Math.max(v.maxDwell || 0, Number(l.dwell_seconds));
+        }
+        if (l.timestamp < v.firstAt) v.firstAt = l.timestamp;
+        if (l.timestamp > v.lastAt) v.lastAt = l.timestamp;
+      });
+
+      let list = Object.values(visitorMap).sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt));
+      if (repeatOnly) list = list.filter(v => v.count >= 2);
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">해당 조건의 방문자 데이터가 없습니다.</td></tr>`;
+        return;
+      }
+
+      list.slice(0, 300).forEach((v, idx) => {
+        const countBadge = v.count >= 2
+          ? `<span class="px-2 py-0.5 rounded-full font-bold bg-purple-100 text-purple-700">${v.count}회 클릭</span>`
+          : `<span class="text-slate-700 font-semibold">1회 클릭</span>`;
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50";
+        tr.innerHTML = `
+          <td class="py-2.5 px-4 font-mono text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-4 font-mono font-bold text-slate-800">${escapeHtml(v.ip)}</td>
+          <td class="py-2.5 px-4">${escapeHtml(v.country)} · ${escapeHtml(v.region)}</td>
+          <td class="py-2.5 px-4">${escapeHtml(v.os)} (${escapeHtml(v.browser)})</td>
+          <td class="py-2.5 px-4 text-right">${countBadge}</td>
+          <td class="py-2.5 px-4 text-right font-semibold text-indigo-600">${formatSeconds(v.maxDwell)}</td>
+          <td class="py-2.5 px-4 font-mono text-slate-500">${escapeHtml(v.firstAt)}</td>
+          <td class="py-2.5 px-4 font-mono text-slate-600">${escapeHtml(v.lastAt)}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -625,7 +1083,7 @@
         .slice(0, 300);
 
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">해당 조건의 클릭 로그가 없습니다.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-slate-400">해당 조건의 클릭 로그가 없습니다.</td></tr>`;
         return;
       }
 
@@ -637,6 +1095,9 @@
       };
 
       list.forEach(log => {
+        const visitBadge = log.visit_num >= 2
+          ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-bold">${log.visit_num}회차</span>`
+          : `<span class="text-slate-400">1회차</span>`;
         const tr = document.createElement("tr");
         tr.className = "hover:bg-slate-50";
         tr.innerHTML = `
@@ -644,9 +1105,12 @@
           <td class="py-2 px-3 font-semibold">${escapeHtml(log.client)}</td>
           <td class="py-2 px-3 font-mono text-blue-600">${escapeHtml(log.id)}</td>
           <td class="py-2 px-3">${badgeMap[log.click_type] || log.click_type}</td>
-          <td class="py-2 px-3 font-mono">${escapeHtml(log.ip)}</td>
-          <td class="py-2 px-3">${escapeHtml(log.device)} / ${escapeHtml(log.os)}</td>
-          <td class="py-2 px-3 text-slate-500 truncate max-w-xs">${escapeHtml(log.referrer)}</td>
+          <td class="py-2 px-3">${visitBadge}</td>
+          <td class="py-2 px-3 text-right font-semibold text-indigo-600">${formatSeconds(log.dwell_seconds)}</td>
+          <td class="py-2 px-3">${escapeHtml(log.country)} · ${escapeHtml(log.region)}</td>
+          <td class="py-2 px-3 font-medium">${escapeHtml(log.os)}</td>
+          <td class="py-2 px-3 text-slate-600">${escapeHtml(log.browser)}</td>
+          <td class="py-2 px-3 font-mono text-slate-500">${escapeHtml(log.ip)}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -752,27 +1216,53 @@
     function exportExcelReport() {
       const { filteredLinks, filteredLogs } = getFilteredData();
       const clientName = document.getElementById("filterClient").value;
+      const extLogs = filteredLogs.filter(l => l.click_type === "EXTERNAL");
 
       const summaryRows = filteredLinks.map(link => {
         const id = String(link.id).trim();
         const linkLogs = filteredLogs.filter(l => String(l.id).trim() === id);
-        const total = linkLogs.length;
-        const ext = linkLogs.filter(l => l.click_type === "EXTERNAL").length;
-        const intr = linkLogs.filter(l => l.click_type === "INTERNAL").length;
-        const bot = linkLogs.filter(l => l.click_type === "BOT").length;
-        const dup = linkLogs.filter(l => l.click_type === "DUPLICATE").length;
+        const linkExt = linkLogs.filter(l => l.click_type === "EXTERNAL");
+        const dwells = linkExt.map(l => l.dwell_seconds).filter(v => v !== null && v !== undefined && Number(v) > 0);
+        const avgDwell = dwells.length > 0 ? Math.round(dwells.reduce((a, b) => a + Number(b), 0) / dwells.length) : "";
         return {
           "광고주": link.client,
           "캠페인/매체": link.campaign,
           "단축코드": id,
           "단축URL": `${BASE_SHORT_URL}?id=${id}`,
           "원본URL": link.target_url,
-          "전체클릭": total,
-          "실제외부클릭(유효)": ext,
-          "내부테스트클릭": intr,
-          "봇미리보기": bot,
-          "중복클릭": dup
+          "전체클릭": linkLogs.length,
+          "실제외부클릭(유효)": linkExt.length,
+          "순방문자수(UV)": new Set(linkExt.map(l => l.ip)).size,
+          "평균체류시간(초)": avgDwell,
+          "내부테스트클릭": linkLogs.filter(l => l.click_type === "INTERNAL").length,
+          "봇미리보기": linkLogs.filter(l => l.click_type === "BOT").length,
+          "중복클릭": linkLogs.filter(l => l.click_type === "DUPLICATE").length
         };
+      });
+
+      const visitorMap = {};
+      extLogs.forEach(l => {
+        const ip = l.ip || "unknown";
+        if (!visitorMap[ip]) {
+          visitorMap[ip] = {
+            "방문자IP": ip,
+            "국가": l.country,
+            "지역": l.region,
+            "기기_OS": l.os,
+            "앱_브라우저": l.browser,
+            "총클릭횟수": 0,
+            "최대체류시간(초)": "",
+            "최초클릭일시": l.timestamp,
+            "최근클릭일시": l.timestamp
+          };
+        }
+        visitorMap[ip]["총클릭횟수"]++;
+        if (l.dwell_seconds !== null && l.dwell_seconds !== undefined) {
+          const prev = Number(visitorMap[ip]["최대체류시간(초)"] || 0);
+          visitorMap[ip]["최대체류시간(초)"] = Math.max(prev, Number(l.dwell_seconds));
+        }
+        if (l.timestamp < visitorMap[ip]["최초클릭일시"]) visitorMap[ip]["최초클릭일시"] = l.timestamp;
+        if (l.timestamp > visitorMap[ip]["최근클릭일시"]) visitorMap[ip]["최근클릭일시"] = l.timestamp;
       });
 
       const logRows = filteredLogs.map(l => ({
@@ -781,20 +1271,25 @@
         "캠페인": l.campaign,
         "단축코드": l.id,
         "클릭구분": l.click_type,
+        "방문자클릭회차": l.visit_num,
+        "체류시간(초)": l.dwell_seconds ?? "",
+        "국가": l.country,
+        "지역": l.region,
+        "기기_OS": l.os,
+        "앱_브라우저": l.browser,
         "접속IP": l.ip,
-        "기기": l.device,
-        "OS": l.os,
         "유입경로": l.referrer
       }));
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "광고주_링크별_요약");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(visitorMap).sort((a, b) => b["총클릭횟수"] - a["총클릭횟수"])), "방문자별_클릭횟수");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(logRows), "상세_클릭_로그");
-      XLSX.writeFile(wb, `단축URL_클릭리포트_${clientName}_${toLocalDateStr(new Date())}.xlsx`);
+      XLSX.writeFile(wb, `단축URL_성과결과리포트_${clientName}_${toLocalDateStr(new Date())}.xlsx`);
     }
 
     function switchTab(tab) {
-      ["overview", "logs", "ips"].forEach(t => {
+      ["overview", "visitors", "logs", "dwell", "ips"].forEach(t => {
         document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
         const btn = document.getElementById(`tab-${t}`);
         if (t === tab) {
