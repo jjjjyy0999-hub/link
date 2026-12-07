@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>페이지 이동 중...</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background-color: #f8fafc;
+      color: #334155;
+    }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid #e2e8f0;
+      border-top-color: #2563eb;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin-bottom: 14px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .msg { font-size: 14px; color: #64748b; }
+    .err { color: #dc2626; font-weight: 600; text-align: center; padding: 0 20px; }
+  </style>
+</head>
+<body>
+  <div class="spinner" id="spinner"></div>
+  <div class="msg" id="status">안전하게 페이지로 이동하고 있습니다...</div>
+
+  <script>
+    // ▼ 1단계에서 복사한 Google Apps Script 웹 앱 URL을 붙여넣으세요
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzLN7mih18mf00O6xLI7uqSlhcnSc6S7xIDuKAb2zPmtMfjG8h7Ji-wc01isge0Zz_sqQ/exec";
+
+    (async function redirectEngine() {
+      const params = new URLSearchParams(window.location.search);
+      let id = params.get("id");
+
+      // ?jhH1 처럼 파라미터 키 없이 바로 슬러그만 적힌 경우 대응
+      if (!id && window.location.search.length > 1) {
+        const rawQuery = window.location.search.substring(1).split("&")[0];
+        if (!rawQuery.includes("=")) {
+          id = decodeURIComponent(rawQuery);
+        }
+      }
+
+      const isTest = params.get("test") === "1";
+      const statusEl = document.getElementById("status");
+      const spinnerEl = document.getElementById("spinner");
+
+      if (!id) {
+        spinnerEl.style.display = "none";
+        statusEl.className = "err";
+        statusEl.textContent = "잘못된 접근입니다. 단축 링크 주소를 확인해 주세요.";
+        return;
+      }
+
+      // 1. 목적지 URL 조회와 방문자 공인 IP 조회를 병렬로 동시에 실행 (속도 최적화)
+      const fetchTarget = fetch(`${SCRIPT_URL}?action=resolve&id=${encodeURIComponent(id)}`)
+        .then(r => r.json());
+
+      const fetchIp = Promise.race([
+        fetch("https://api.ipify.org?format=json").then(r => r.json()).then(d => d.ip),
+        new Promise(resolve => setTimeout(() => resolve("unknown"), 1200)) // 1.2초 초과 시 지연 방지
+      ]).catch(() => "unknown");
+
+      try {
+        const [targetRes, visitorIp] = await Promise.all([fetchTarget, fetchIp]);
+
+        if (!targetRes.ok || !targetRes.target_url) {
+          spinnerEl.style.display = "none";
+          statusEl.className = "err";
+          statusEl.textContent = targetRes.error || "연결할 수 없는 링크입니다.";
+          return;
+        }
+
+        // 2. 클릭 로그 비동기 전송 (페이지 이탈 시에도 전송 보장)
+        const payload = JSON.stringify({
+          action: "log_click",
+          id: id,
+          ip: visitorIp,
+          is_test: isTest,
+          referrer: document.referrer || "직접 유입",
+          user_agent: navigator.userAgent
+        });
+
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(SCRIPT_URL, payload);
+        } else {
+          fetch(SCRIPT_URL, { method: "POST", body: payload, keepalive: true }).catch(() => {});
+        }
+
+        // 3. 모바일 브라우저 전송 안정화를 위해 120ms 후 원본 홈페이지로 즉시 이동
+        setTimeout(() => {
+          window.location.replace(targetRes.target_url);
+        }, 120);
+
+      } catch (e) {
+        spinnerEl.style.display = "none";
+        statusEl.className = "err";
+        statusEl.textContent = "네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+      }
+    })();
+  </script>
+</body>
+</html>
