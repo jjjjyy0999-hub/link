@@ -36,7 +36,6 @@
 
   <script>
     const SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co";
-    // ▼ 기존 index.html에 넣으셨던 sb_publishable_... 키를 붙여넣으세요
     const SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
 
     async function callRpc(fnName, payload, keepalive = false) {
@@ -56,7 +55,7 @@
     // 1순위: 깃허브 CDN(links.json) 초고속 조회 -> 2순위: Supabase DB 예비 조회
     async function resolveDestination(id) {
       try {
-        const cacheBucket = Math.floor(Date.now() / 60000); // 1분 단위 캐시로 CDN 최대 성능 활용
+        const cacheBucket = Math.floor(Date.now() / 60000);
         const cdnRes = await fetch(`./links.json?v=${cacheBucket}`);
         if (cdnRes.ok) {
           const linksMap = await cdnRes.json();
@@ -65,7 +64,7 @@
           }
         }
       } catch (e) {
-        // links.json이 아직 없거나 일시 오류 시 아래 DB 예비 조회로 자동 전환
+        // links.json 미생성 또는 일시 오류 시 DB 조회로 자동 전환
       }
       return callRpc("resolve_link", { p_id: id });
     }
@@ -92,7 +91,6 @@
         return;
       }
 
-      // 목적지 조회와 방문자 IP 조회 병렬 실행 (IP 조회는 최대 600ms 제한으로 지연 원천 차단)
       const fetchTarget = resolveDestination(id);
       const fetchIp = Promise.race([
         fetch("https://api.ipify.org?format=json").then(r => r.json()).then(d => d.ip),
@@ -109,7 +107,6 @@
           return;
         }
 
-        // 클릭 로그는 비동기(keepalive)로 발사하고 최대 150ms만 대기 후 즉시 페이지 이동
         const logPromise = callRpc("log_click", {
           p_id: id,
           p_ip: visitorIp,
