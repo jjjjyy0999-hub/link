@@ -3,43 +3,308 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>페이지 이동 중...</title>
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-      background-color: #f8fafc;
-      color: #334155;
-    }
-    .spinner {
-      width: 36px;
-      height: 36px;
-      border: 3px solid #e2e8f0;
-      border-top-color: #2563eb;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      margin-bottom: 14px;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .msg { font-size: 14px; color: #64748b; }
-    .err { color: #dc2626; font-weight: 600; text-align: center; padding: 0 20px; }
-  </style>
+  <title>광고주 단축 URL & 분리 클릭 리포트 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
-<body>
-  <div class="spinner" id="spinner"></div>
-  <div class="msg" id="status">안전하게 페이지로 이동하고 있습니다...</div>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
 
   <script>
-    // ▼ 2단계에서 복사한 Supabase 정보 2가지를 입력하세요
-    const SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co/rest/v1/";
-    const SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
+    const DEFAULT_SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co";
+    // ▼ 기존에 복사하신 sb_publishable_... 키를 넣어두면 로그인 창에 자동 입력됩니다
+    const DEFAULT_SUPABASE_ANON_KEY = "여기에_SUPABASE_PUBLISHABLE_KEY_입력";
+  </script>
 
-    async function callRpc(fnName, payload, keepalive = false) {
+  <!-- 로그인 모달 -->
+  <div id="loginBox" class="fixed inset-0 bg-slate-900/70 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">단축 URL 통합 관리 대시보드</h1>
+        <p class="text-sm text-slate-500 mt-1">Supabase 연결 정보와 관리자 비밀번호를 입력하세요.</p>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Project URL</label>
+        <input id="inputSupabaseUrl" type="text" placeholder="https://xxxx.supabase.co"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Publishable Key</label>
+        <input id="inputAnonKey" type="password" placeholder="sb_publishable_..."
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">관리자 비밀번호 (PIN)</label>
+        <input id="inputPin" type="password" placeholder="설정한 관리자 비밀번호"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          onkeydown="if(event.key==='Enter') handleLogin()" />
+      </div>
+      <p id="loginErr" class="text-xs text-red-600 hidden"></p>
+      <button onclick="handleLogin()"
+        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+        대시보드 접속
+      </button>
+    </div>
+  </div>
+
+  <!-- 메인 대시보드 -->
+  <div id="app" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- 상단 헤더 -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-700 rounded-full">High-Traffic CDN+DB</span>
+          <h1 class="text-xl font-bold text-slate-900">광고주별 단축 링크 & 유효 클릭 리포트</h1>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">
+          현재 내 접속 IP: <span id="myCurrentIp" class="font-mono font-semibold text-slate-700">조회 중...</span>
+          <span id="myIpBadge" class="ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold"></span>
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="copyLinksJson()"
+          class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition">
+          대량발송용 links.json 복사
+        </button>
+        <button onclick="registerMyCurrentIp()"
+          class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition">
+          + 내 현재 IP 내부용으로 제외 등록
+        </button>
+        <button onclick="exportExcelReport()"
+          class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition">
+          엑셀 리포트(.xlsx) 다운로드
+        </button>
+        <button onclick="loadDashboardData()"
+          class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition">
+          새로고침
+        </button>
+      </div>
+    </header>
+
+    <!-- 필터 바 (광고주 & 기간) -->
+    <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-end gap-4">
+      <div class="min-w-[200px] flex-1">
+        <label class="block text-xs font-semibold text-slate-600 mb-1">광고주 선택</label>
+        <select id="filterClient" onchange="renderAll()"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">전체 광고주 보기</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label>
+        <input id="filterStart" type="date" onchange="renderAll()"
+          class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">종료일</label>
+        <input id="filterEnd" type="date" onchange="renderAll()"
+          class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="flex gap-1.5">
+        <button onclick="setQuickDate(0)" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">오늘</button>
+        <button onclick="setQuickDate(7)" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">7일</button>
+        <button onclick="setQuickDate(30)" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">30일</button>
+        <button onclick="setQuickDate(-1)" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">전체</button>
+      </div>
+    </section>
+
+    <!-- KPI 카드 4종 (분리 집계) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <p class="text-xs font-semibold text-slate-500">전체 누적 클릭수</p>
+        <p id="kpiTotal" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">내부·봇·외부 모두 포함</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border-2 border-emerald-500">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-bold text-emerald-700">실제 외부 고객 클릭 (유효)</p>
+          <span id="kpiExtRatio" class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">0%</span>
+        </div>
+        <p id="kpiExternal" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+        <p class="text-xs text-slate-500 mt-1">광고주 보고용 순수 고객 유입</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-semibold text-blue-700">우리 회사 내부/테스트 클릭</p>
+          <span id="kpiIntRatio" class="text-xs font-semibold bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">0%</span>
+        </div>
+        <p id="kpiInternal" class="text-3xl font-extrabold text-blue-600 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">등록 IP 및 ?test=1 접속분</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-semibold text-amber-700">미리보기 봇 / 중복 클릭</p>
+          <span id="kpiBotRatio" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">0%</span>
+        </div>
+        <p id="kpiBotDup" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+        <p id="kpiBotSub" class="text-xs text-slate-400 mt-1">봇 0건 · 10초 내 중복 0건</p>
+      </div>
+    </section>
+
+    <!-- 탭 네비게이션 -->
+    <div class="border-b border-slate-200 flex gap-6 text-sm font-semibold">
+      <button onclick="switchTab('overview')" id="tab-overview" class="pb-3 border-b-2 border-blue-600 text-blue-600">
+        광고주별 링크 관리 & 추이
+      </button>
+      <button onclick="switchTab('logs')" id="tab-logs" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        상세 클릭 로그 (IP/기기별)
+      </button>
+      <button onclick="switchTab('ips')" id="tab-ips" class="pb-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        내부 제외 IP 관리
+      </button>
+    </div>
+
+    <!-- [탭 1] 광고주별 링크 관리 & 차트 -->
+    <div id="panel-overview" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">일자별 클릭 추이 (외부 고객 vs 내부/봇 분리)</h2>
+          <div class="h-64">
+            <canvas id="dailyChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">실제 외부 고객 기기/OS 비율</h2>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="osChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 새 단축 링크 발급 폼 -->
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-sm font-bold text-slate-800 mb-3">새 단축 링크 발급</h2>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-2">
+            <input id="newClient" type="text" placeholder="광고주명 (예: 푸르지오)"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="md:col-span-3">
+            <input id="newCampaign" type="text" placeholder="캠페인/매체 (예: 카드LMS_1차)"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="md:col-span-4">
+            <input id="newTargetUrl" type="text" placeholder="원본 URL (예: http://prugio-starselah49.kr/)"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="md:col-span-2">
+            <input id="newSlug" type="text" placeholder="단축코드 (비우면 자동)"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono" />
+          </div>
+          <div class="md:col-span-1">
+            <button onclick="createShortLink()" id="btnCreateLink"
+              class="w-full h-full bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg py-2 text-sm transition">
+              생성
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 광고주별 단축 링크 리스트 테이블 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800">광고주별 단축 URL 목록 및 분리 클릭 성과</h2>
+          <span class="text-xs text-slate-500">* 대량 발송 전에는 상단 <strong>[대량발송용 links.json 복사]</strong>로 깃허브 파일을 갱신해 주세요.</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+                <th class="py-3 px-4">광고주</th>
+                <th class="py-3 px-4">캠페인/매체</th>
+                <th class="py-3 px-4">단축 링크 / 원본 URL</th>
+                <th class="py-3 px-3 text-right">전체</th>
+                <th class="py-3 px-3 text-right text-emerald-700 font-bold">외부(유효)</th>
+                <th class="py-3 px-3 text-right text-blue-600">내부</th>
+                <th class="py-3 px-3 text-right text-amber-600">봇/중복</th>
+                <th class="py-3 px-4 text-center">링크 복사</th>
+                <th class="py-3 px-3 text-center">상태</th>
+              </tr>
+            </thead>
+            <tbody id="linksTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- [탭 2] 상세 클릭 로그 -->
+    <div id="panel-logs" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-bold text-slate-800">상세 클릭 로그 (최근 300건 표시 / 엑셀은 전체 출력)</h2>
+        <select id="filterClickType" onchange="renderLogsTable()"
+          class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+          <option value="ALL">모든 클릭 유형</option>
+          <option value="EXTERNAL">실제 외부 클릭 (EXTERNAL)</option>
+          <option value="INTERNAL">우리 회사 내부 클릭 (INTERNAL)</option>
+          <option value="BOT">미리보기 봇 (BOT)</option>
+          <option value="DUPLICATE">10초 내 중복 (DUPLICATE)</option>
+        </select>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <th class="py-2.5 px-3">클릭 일시</th>
+              <th class="py-2.5 px-3">광고주</th>
+              <th class="py-2.5 px-3">단축코드</th>
+              <th class="py-2.5 px-3">구분</th>
+              <th class="py-2.5 px-3">접속 IP</th>
+              <th class="py-2.5 px-3">기기 / OS</th>
+              <th class="py-2.5 px-3">유입경로 (Referrer)</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- [탭 3] 내부 IP 관리 -->
+    <div id="panel-ips" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div>
+        <h2 class="text-sm font-bold text-slate-800">내부 제외 IP 관리</h2>
+        <p class="text-xs text-slate-500 mt-1">
+          등록된 IP에서 접속한 클릭은 '내부/테스트 클릭'으로 자동 분리되어 광고주 유효 클릭수에서 제외됩니다.
+          (유동 IP 대역 전체를 제외하려면 <code class="bg-slate-100 px-1 rounded">121.134.55.</code>처럼 앞자리만 등록하세요.)
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <input id="newIpAddr" type="text" placeholder="IP 주소 (예: 121.134.55.10)"
+          class="border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono w-56" />
+        <input id="newIpMemo" type="text" placeholder="메모 (예: 사무실 Wi-Fi, 담당자A)"
+          class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-64" />
+        <button onclick="addInternalIp()"
+          class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+          IP 추가
+        </button>
+      </div>
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
+              <th class="py-2.5 px-4">제외 IP / 대역</th>
+              <th class="py-2.5 px-4">메모</th>
+              <th class="py-2.5 px-4">등록일</th>
+              <th class="py-2.5 px-4 text-right">관리</th>
+            </tr>
+          </thead>
+          <tbody id="ipsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let SUPABASE_URL = "";
+    let SUPABASE_ANON_KEY = "";
+    let ADMIN_PIN = "";
+    let RAW_DATA = { links: [], logs: [], ips: [] };
+    let MY_IP = "";
+    let dailyChartInstance = null;
+    let osChartInstance = null;
+
+    const BASE_SHORT_URL = window.location.href.split("?")[0].replace(/admin\.html$/i, "");
+
+    async function callRpc(fnName, payload) {
       const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/${fnName}`, {
         method: "POST",
         headers: {
@@ -47,72 +312,515 @@
           "apikey": SUPABASE_ANON_KEY,
           "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
         },
-        body: JSON.stringify(payload),
-        keepalive: keepalive
+        body: JSON.stringify(payload)
       });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       return res.json();
     }
 
-    (async function redirectEngine() {
-      const params = new URLSearchParams(window.location.search);
-      let id = params.get("id");
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUrl = localStorage.getItem("sb_shortener_url") ||
+        (DEFAULT_SUPABASE_URL.startsWith("http") ? DEFAULT_SUPABASE_URL : "");
+      const savedKey = localStorage.getItem("sb_shortener_key") ||
+        (!DEFAULT_SUPABASE_ANON_KEY.includes("여기에_") ? DEFAULT_SUPABASE_ANON_KEY : "");
 
-      if (!id && window.location.search.length > 1) {
-        const rawQuery = window.location.search.substring(1).split("&")[0];
-        if (!rawQuery.includes("=")) {
-          id = decodeURIComponent(rawQuery);
-        }
+      if (savedUrl) document.getElementById("inputSupabaseUrl").value = savedUrl;
+      if (savedKey) document.getElementById("inputAnonKey").value = savedKey;
+
+      const savedPin = sessionStorage.getItem("sb_shortener_pin");
+      if (savedUrl && savedKey && savedPin) {
+        SUPABASE_URL = savedUrl;
+        SUPABASE_ANON_KEY = savedKey;
+        ADMIN_PIN = savedPin;
+        loadDashboardData();
       }
+    });
 
-      const isTest = params.get("test") === "1";
-      const statusEl = document.getElementById("status");
-      const spinnerEl = document.getElementById("spinner");
+    async function handleLogin() {
+      const url = document.getElementById("inputSupabaseUrl").value.trim().replace(/\/rest\/v1\/?$/i, "");
+      const key = document.getElementById("inputAnonKey").value.trim();
+      const pin = document.getElementById("inputPin").value.trim();
+      const errEl = document.getElementById("loginErr");
 
-      if (!id) {
-        spinnerEl.style.display = "none";
-        statusEl.className = "err";
-        statusEl.textContent = "잘못된 접근입니다. 단축 링크 주소를 확인해 주세요.";
+      if (!url.startsWith("http") || !key) {
+        errEl.textContent = "Supabase URL과 Publishable 키를 정확히 입력하세요.";
+        errEl.classList.remove("hidden");
         return;
       }
+      SUPABASE_URL = url;
+      SUPABASE_ANON_KEY = key;
+      ADMIN_PIN = pin;
+      await loadDashboardData(true);
+    }
 
-      // 목적지 조회와 방문자 IP 조회를 동시에 병렬 실행
-      const fetchTarget = callRpc("resolve_link", { p_id: id });
-      const fetchIp = Promise.race([
-        fetch("https://api.ipify.org?format=json").then(r => r.json()).then(d => d.ip),
-        new Promise(resolve => setTimeout(() => resolve("unknown"), 1000))
-      ]).catch(() => "unknown");
-
+    async function loadDashboardData(fromLogin = false) {
+      const errEl = document.getElementById("loginErr");
       try {
-        const [targetRes, visitorIp] = await Promise.all([fetchTarget, fetchIp]);
+        const data = await callRpc("get_dashboard_data", { p_pin: ADMIN_PIN });
 
-        if (!targetRes || !targetRes.ok || !targetRes.target_url) {
-          spinnerEl.style.display = "none";
-          statusEl.className = "err";
-          statusEl.textContent = (targetRes && targetRes.error) || "연결할 수 없는 링크입니다.";
+        if (!data || !data.ok) {
+          if (fromLogin) {
+            errEl.textContent = (data && data.error) || "로그인 실패";
+            errEl.classList.remove("hidden");
+          } else {
+            alert((data && data.error) || "데이터 로드 실패");
+          }
           return;
         }
 
-        // 클릭 로그 전송 (최대 300ms만 대기 후 즉시 이동 + keepalive로 이탈 시에도 전송 유지)
-        const logPromise = callRpc("log_click", {
-          p_id: id,
-          p_ip: visitorIp,
-          p_is_test: isTest,
-          p_referrer: document.referrer || "직접 유입",
-          p_user_agent: navigator.userAgent
-        }, true).catch(() => {});
+        localStorage.setItem("sb_shortener_url", SUPABASE_URL);
+        localStorage.setItem("sb_shortener_key", SUPABASE_ANON_KEY);
+        sessionStorage.setItem("sb_shortener_pin", ADMIN_PIN);
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
 
-        await Promise.race([
-          logPromise,
-          new Promise(resolve => setTimeout(resolve, 300))
-        ]);
+        RAW_DATA = {
+          links: data.links || [],
+          logs: data.logs || [],
+          ips: data.ips || []
+        };
 
-        window.location.replace(targetRes.target_url);
+        populateClientDropdown();
+        renderAll();
+        checkMyCurrentIp();
       } catch (e) {
-        spinnerEl.style.display = "none";
-        statusEl.className = "err";
-        statusEl.textContent = "네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+        if (fromLogin) {
+          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 SQL 실행 여부를 확인하세요.";
+          errEl.classList.remove("hidden");
+        }
       }
-    })();
+    }
+
+    // 활성화된 전체 단축 링크를 links.json 형식으로 복사
+    function copyLinksJson() {
+      const map = {};
+      RAW_DATA.links.forEach(l => {
+        if (l.status === "ACTIVE" && l.id && l.target_url) {
+          map[String(l.id).trim()] = String(l.target_url).trim();
+        }
+      });
+      const jsonStr = JSON.stringify(map, null, 2);
+      navigator.clipboard.writeText(jsonStr).then(() => {
+        alert(
+          `활성 링크 ${Object.keys(map).length}건의 links.json 코드가 복사되었습니다!\n\n` +
+          `[적용 방법]\n` +
+          `1. 깃허브 저장소(jjjjyy0999-hub/link)의 links.json 파일을 엽니다.\n` +
+          `2. 전체 선택 후 붙여넣고 Commit changes를 누르면 1분 뒤 초고속 CDN 이동이 적용됩니다.`
+        );
+      });
+    }
+
+    async function checkMyCurrentIp() {
+      try {
+        const res = await fetch("https://api.ipify.org?format=json");
+        const d = await res.json();
+        MY_IP = d.ip;
+        document.getElementById("myCurrentIp").textContent = MY_IP;
+        const isRegistered = RAW_DATA.ips.some(item => MY_IP === item.ip || MY_IP.startsWith(item.ip));
+        const badge = document.getElementById("myIpBadge");
+        if (isRegistered) {
+          badge.textContent = "내부 IP 등록됨";
+          badge.className = "ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-100 text-blue-700";
+        } else {
+          badge.textContent = "미등록 (외부로 집계됨)";
+          badge.className = "ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-700";
+        }
+      } catch (e) {
+        document.getElementById("myCurrentIp").textContent = "확인 불가";
+      }
+    }
+
+    function populateClientDropdown() {
+      const select = document.getElementById("filterClient");
+      const currentVal = select.value;
+      const clients = [...new Set(RAW_DATA.links.map(l => String(l.client || "미지정").trim()))].sort();
+
+      select.innerHTML = `<option value="ALL">전체 광고주 보기 (${clients.length}개사)</option>`;
+      clients.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      });
+      if ([...select.options].some(o => o.value === currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    function toLocalDateStr(d) {
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+
+    function setQuickDate(days) {
+      const startEl = document.getElementById("filterStart");
+      const endEl = document.getElementById("filterEnd");
+      if (days === -1) {
+        startEl.value = "";
+        endEl.value = "";
+        renderAll();
+        return;
+      }
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - days);
+      startEl.value = toLocalDateStr(start);
+      endEl.value = toLocalDateStr(end);
+      renderAll();
+    }
+
+    function getFilteredData() {
+      const client = document.getElementById("filterClient").value;
+      const start = document.getElementById("filterStart").value;
+      const end = document.getElementById("filterEnd").value;
+
+      const filteredLinks = RAW_DATA.links.filter(l => client === "ALL" || String(l.client).trim() === client);
+      const filteredLogs = RAW_DATA.logs.filter(log => {
+        if (client !== "ALL" && String(log.client).trim() !== client) return false;
+        const datePart = String(log.timestamp || "").slice(0, 10);
+        if (start && datePart < start) return false;
+        if (end && datePart > end) return false;
+        return true;
+      });
+
+      return { filteredLinks, filteredLogs };
+    }
+
+    function renderAll() {
+      const { filteredLinks, filteredLogs } = getFilteredData();
+
+      const total = filteredLogs.length;
+      const external = filteredLogs.filter(l => l.click_type === "EXTERNAL").length;
+      const internal = filteredLogs.filter(l => l.click_type === "INTERNAL").length;
+      const bot = filteredLogs.filter(l => l.click_type === "BOT").length;
+      const dup = filteredLogs.filter(l => l.click_type === "DUPLICATE").length;
+      const botDup = bot + dup;
+
+      const pct = (n) => total > 0 ? Math.round((n / total) * 100) + "%" : "0%";
+
+      document.getElementById("kpiTotal").textContent = total.toLocaleString();
+      document.getElementById("kpiExternal").textContent = external.toLocaleString();
+      document.getElementById("kpiExtRatio").textContent = pct(external);
+      document.getElementById("kpiInternal").textContent = internal.toLocaleString();
+      document.getElementById("kpiIntRatio").textContent = pct(internal);
+      document.getElementById("kpiBotDup").textContent = botDup.toLocaleString();
+      document.getElementById("kpiBotRatio").textContent = pct(botDup);
+      document.getElementById("kpiBotSub").textContent = `봇 ${bot}건 · 10초 내 중복 ${dup}건`;
+
+      renderCharts(filteredLogs);
+      renderLinksTable(filteredLinks, filteredLogs);
+      renderLogsTable();
+      renderIpsTable();
+    }
+
+    function renderCharts(logs) {
+      const dateMap = {};
+      logs.forEach(l => {
+        const d = String(l.timestamp || "").slice(0, 10);
+        if (!d) return;
+        if (!dateMap[d]) dateMap[d] = { EXTERNAL: 0, INTERNAL: 0, OTHER: 0 };
+        if (l.click_type === "EXTERNAL") dateMap[d].EXTERNAL++;
+        else if (l.click_type === "INTERNAL") dateMap[d].INTERNAL++;
+        else dateMap[d].OTHER++;
+      });
+
+      const dates = Object.keys(dateMap).sort();
+      if (dailyChartInstance) dailyChartInstance.destroy();
+      dailyChartInstance = new Chart(document.getElementById("dailyChart"), {
+        type: "bar",
+        data: {
+          labels: dates,
+          datasets: [
+            { label: "실제 외부 고객", data: dates.map(d => dateMap[d].EXTERNAL), backgroundColor: "#10b981" },
+            { label: "내부 테스트", data: dates.map(d => dateMap[d].INTERNAL), backgroundColor: "#3b82f6" },
+            { label: "봇/중복", data: dates.map(d => dateMap[d].OTHER), backgroundColor: "#f59e0b" }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+        }
+      });
+
+      const osMap = {};
+      logs.filter(l => l.click_type === "EXTERNAL").forEach(l => {
+        const os = l.os || "기타";
+        osMap[os] = (osMap[os] || 0) + 1;
+      });
+      const osLabels = Object.keys(osMap);
+      if (osChartInstance) osChartInstance.destroy();
+      osChartInstance = new Chart(document.getElementById("osChart"), {
+        type: "doughnut",
+        data: {
+          labels: osLabels.length ? osLabels : ["데이터 없음"],
+          datasets: [{
+            data: osLabels.length ? osLabels.map(k => osMap[k]) : [1],
+            backgroundColor: ["#10b981", "#3b82f6", "#6366f1", "#f59e0b", "#94a3b8"]
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function renderLinksTable(links, logs) {
+      const tbody = document.getElementById("linksTableBody");
+      tbody.innerHTML = "";
+
+      if (links.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">등록된 단축 링크가 없습니다.</td></tr>`;
+        return;
+      }
+
+      links.forEach(link => {
+        const id = String(link.id).trim();
+        const linkLogs = logs.filter(l => String(l.id).trim() === id);
+        const total = linkLogs.length;
+        const ext = linkLogs.filter(l => l.click_type === "EXTERNAL").length;
+        const intr = linkLogs.filter(l => l.click_type === "INTERNAL").length;
+        const botDup = total - ext - intr;
+
+        const shortUrl = `${BASE_SHORT_URL}?id=${encodeURIComponent(id)}`;
+        const testUrl = `${shortUrl}&test=1`;
+        const isActive = link.status === "ACTIVE";
+
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50";
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(link.client)}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(link.campaign || "-")}</td>
+          <td class="py-3 px-4">
+            <div class="font-mono text-xs font-bold text-blue-600">${escapeHtml(shortUrl)}</div>
+            <div class="text-[11px] text-slate-400 truncate max-w-xs">${escapeHtml(link.target_url)}</div>
+          </td>
+          <td class="py-3 px-3 text-right font-semibold">${total.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right font-extrabold text-emerald-600 bg-emerald-50/40">${ext.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right font-semibold text-blue-600">${intr.toLocaleString()}</td>
+          <td class="py-3 px-3 text-right text-amber-600">${botDup.toLocaleString()}</td>
+          <td class="py-3 px-4 text-center space-x-1">
+            <button onclick="copyText('${shortUrl}', '발송용 단축 링크가 복사되었습니다.')"
+              class="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs">발송용</button>
+            <button onclick="copyText('${testUrl}', '내부 테스트용 링크(&test=1)가 복사되었습니다.')"
+              class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs">테스트용</button>
+          </td>
+          <td class="py-3 px-3 text-center">
+            <button onclick="toggleLinkStatus('${escapeHtml(id)}')"
+              class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+              ${isActive ? '활성' : '중지'}
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderLogsTable() {
+      const { filteredLogs } = getFilteredData();
+      const typeFilter = document.getElementById("filterClickType").value;
+      const tbody = document.getElementById("logsTableBody");
+      tbody.innerHTML = "";
+
+      const list = filteredLogs
+        .filter(l => typeFilter === "ALL" || l.click_type === typeFilter)
+        .slice()
+        .reverse()
+        .slice(0, 300);
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">해당 조건의 클릭 로그가 없습니다.</td></tr>`;
+        return;
+      }
+
+      const badgeMap = {
+        EXTERNAL: `<span class="px-2 py-0.5 rounded font-bold bg-emerald-100 text-emerald-700">외부고객</span>`,
+        INTERNAL: `<span class="px-2 py-0.5 rounded font-bold bg-blue-100 text-blue-700">내부직원</span>`,
+        BOT: `<span class="px-2 py-0.5 rounded font-bold bg-slate-200 text-slate-700">미리보기봇</span>`,
+        DUPLICATE: `<span class="px-2 py-0.5 rounded font-bold bg-amber-100 text-amber-700">중복클릭</span>`
+      };
+
+      list.forEach(log => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50";
+        tr.innerHTML = `
+          <td class="py-2 px-3 font-mono text-slate-600">${escapeHtml(log.timestamp)}</td>
+          <td class="py-2 px-3 font-semibold">${escapeHtml(log.client)}</td>
+          <td class="py-2 px-3 font-mono text-blue-600">${escapeHtml(log.id)}</td>
+          <td class="py-2 px-3">${badgeMap[log.click_type] || log.click_type}</td>
+          <td class="py-2 px-3 font-mono">${escapeHtml(log.ip)}</td>
+          <td class="py-2 px-3">${escapeHtml(log.device)} / ${escapeHtml(log.os)}</td>
+          <td class="py-2 px-3 text-slate-500 truncate max-w-xs">${escapeHtml(log.referrer)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderIpsTable() {
+      const tbody = document.getElementById("ipsTableBody");
+      tbody.innerHTML = "";
+      if (RAW_DATA.ips.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">등록된 내부 IP가 없습니다.</td></tr>`;
+        return;
+      }
+      RAW_DATA.ips.forEach(item => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="py-2.5 px-4 font-mono font-bold text-slate-800">${escapeHtml(item.ip)}</td>
+          <td class="py-2.5 px-4 text-slate-600">${escapeHtml(item.memo || "-")}</td>
+          <td class="py-2.5 px-4 text-xs text-slate-400">${escapeHtml(item.created_at || "")}</td>
+          <td class="py-2.5 px-4 text-right">
+            <button onclick="deleteInternalIp('${escapeHtml(item.ip)}')" class="text-xs text-red-600 hover:underline">삭제</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function createShortLink() {
+      const client = document.getElementById("newClient").value.trim();
+      const campaign = document.getElementById("newCampaign").value.trim();
+      const targetUrl = document.getElementById("newTargetUrl").value.trim();
+      const slug = document.getElementById("newSlug").value.trim();
+
+      if (!client || !targetUrl) {
+        alert("광고주명과 원본 URL은 필수 입력입니다.");
+        return;
+      }
+
+      const btn = document.getElementById("btnCreateLink");
+      btn.disabled = true;
+      btn.textContent = "생성중";
+
+      try {
+        const data = await callRpc("create_link", {
+          p_pin: ADMIN_PIN,
+          p_id: slug,
+          p_client: client,
+          p_campaign: campaign,
+          p_target_url: targetUrl
+        });
+        if (!data.ok) {
+          alert(data.error || "생성 실패");
+        } else {
+          document.getElementById("newCampaign").value = "";
+          document.getElementById("newTargetUrl").value = "";
+          document.getElementById("newSlug").value = "";
+          await loadDashboardData();
+          alert(`단축 링크 생성 완료!\n${BASE_SHORT_URL}?id=${data.id}`);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "생성";
+      }
+    }
+
+    async function toggleLinkStatus(id) {
+      await callRpc("toggle_link", { p_pin: ADMIN_PIN, p_id: id });
+      await loadDashboardData();
+    }
+
+    async function registerMyCurrentIp() {
+      if (!MY_IP) {
+        alert("현재 IP를 아직 확인하지 못했습니다.");
+        return;
+      }
+      const memo = prompt(`현재 IP(${MY_IP})를 내부 제외 목록에 등록합니다.\n메모를 입력하세요:`, "사무실/담당자 PC");
+      if (memo === null) return;
+
+      const data = await callRpc("add_internal_ip", { p_pin: ADMIN_PIN, p_ip: MY_IP, p_memo: memo });
+      if (!data.ok) alert(data.error);
+      else await loadDashboardData();
+    }
+
+    async function addInternalIp() {
+      const ip = document.getElementById("newIpAddr").value.trim();
+      const memo = document.getElementById("newIpMemo").value.trim();
+      if (!ip) return alert("IP 주소를 입력하세요.");
+
+      const data = await callRpc("add_internal_ip", { p_pin: ADMIN_PIN, p_ip: ip, p_memo: memo });
+      if (!data.ok) alert(data.error);
+      else {
+        document.getElementById("newIpAddr").value = "";
+        document.getElementById("newIpMemo").value = "";
+        await loadDashboardData();
+      }
+    }
+
+    async function deleteInternalIp(ip) {
+      if (!confirm(`${ip} 주소를 제외 목록에서 삭제할까요?`)) return;
+      await callRpc("delete_internal_ip", { p_pin: ADMIN_PIN, p_ip: ip });
+      await loadDashboardData();
+    }
+
+    function exportExcelReport() {
+      const { filteredLinks, filteredLogs } = getFilteredData();
+      const clientName = document.getElementById("filterClient").value;
+
+      const summaryRows = filteredLinks.map(link => {
+        const id = String(link.id).trim();
+        const linkLogs = filteredLogs.filter(l => String(l.id).trim() === id);
+        const total = linkLogs.length;
+        const ext = linkLogs.filter(l => l.click_type === "EXTERNAL").length;
+        const intr = linkLogs.filter(l => l.click_type === "INTERNAL").length;
+        const bot = linkLogs.filter(l => l.click_type === "BOT").length;
+        const dup = linkLogs.filter(l => l.click_type === "DUPLICATE").length;
+        return {
+          "광고주": link.client,
+          "캠페인/매체": link.campaign,
+          "단축코드": id,
+          "단축URL": `${BASE_SHORT_URL}?id=${id}`,
+          "원본URL": link.target_url,
+          "전체클릭": total,
+          "실제외부클릭(유효)": ext,
+          "내부테스트클릭": intr,
+          "봇미리보기": bot,
+          "중복클릭": dup
+        };
+      });
+
+      const logRows = filteredLogs.map(l => ({
+        "클릭일시": l.timestamp,
+        "광고주": l.client,
+        "캠페인": l.campaign,
+        "단축코드": l.id,
+        "클릭구분": l.click_type,
+        "접속IP": l.ip,
+        "기기": l.device,
+        "OS": l.os,
+        "유입경로": l.referrer
+      }));
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "광고주_링크별_요약");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(logRows), "상세_클릭_로그");
+      XLSX.writeFile(wb, `단축URL_클릭리포트_${clientName}_${toLocalDateStr(new Date())}.xlsx`);
+    }
+
+    function switchTab(tab) {
+      ["overview", "logs", "ips"].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.classList.add("border-blue-600", "text-blue-600");
+          btn.classList.remove("border-transparent", "text-slate-500");
+        } else {
+          btn.classList.remove("border-blue-600", "text-blue-600");
+          btn.classList.add("border-transparent", "text-slate-500");
+        }
+      });
+    }
+
+    function copyText(text, msg) {
+      navigator.clipboard.writeText(text).then(() => alert(`${msg}\n\n${text}`));
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
   </script>
 </body>
 </html>
