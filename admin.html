@@ -11,9 +11,9 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
   <script>
-    // ▼ 2단계에서 복사한 Supabase 정보 2가지를 넣어두면 로그인 창에 자동 입력됩니다
-    const DEFAULT_SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co/rest/v1/";
-    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
+    const DEFAULT_SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co";
+    // ▼ 기존에 복사하신 sb_publishable_... 키를 넣어두면 로그인 창에 자동 입력됩니다
+    const DEFAULT_SUPABASE_ANON_KEY = "여기에_SUPABASE_PUBLISHABLE_KEY_입력";
   </script>
 
   <!-- 로그인 모달 -->
@@ -29,8 +29,8 @@
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase anon public Key</label>
-        <input id="inputAnonKey" type="password" placeholder="eyJhbGci... 또는 sb_publishable_..."
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Publishable Key</label>
+        <input id="inputAnonKey" type="password" placeholder="sb_publishable_..."
           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </div>
       <div>
@@ -53,7 +53,7 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
       <div>
         <div class="flex items-center gap-2">
-          <span class="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-700 rounded-full">High-Traffic DB</span>
+          <span class="px-2.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-700 rounded-full">High-Traffic CDN+DB</span>
           <h1 class="text-xl font-bold text-slate-900">광고주별 단축 링크 & 유효 클릭 리포트</h1>
         </div>
         <p class="text-xs text-slate-500 mt-1">
@@ -62,6 +62,10 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <button onclick="copyLinksJson()"
+          class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition">
+          대량발송용 links.json 복사
+        </button>
         <button onclick="registerMyCurrentIp()"
           class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition">
           + 내 현재 IP 내부용으로 제외 등록
@@ -200,7 +204,7 @@
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex items-center justify-between">
           <h2 class="text-sm font-bold text-slate-800">광고주별 단축 URL 목록 및 분리 클릭 성과</h2>
-          <span class="text-xs text-slate-500">* 테스트 링크 복사 시 <code class="bg-slate-100 px-1 rounded">&test=1</code>이 붙어 내부 클릭으로 기록됩니다.</span>
+          <span class="text-xs text-slate-500">* 대량 발송 전에는 상단 <strong>[대량발송용 links.json 복사]</strong>로 깃허브 파일을 갱신해 주세요.</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -335,13 +339,13 @@
     });
 
     async function handleLogin() {
-      const url = document.getElementById("inputSupabaseUrl").value.trim();
+      const url = document.getElementById("inputSupabaseUrl").value.trim().replace(/\/rest\/v1\/?$/i, "");
       const key = document.getElementById("inputAnonKey").value.trim();
       const pin = document.getElementById("inputPin").value.trim();
       const errEl = document.getElementById("loginErr");
 
       if (!url.startsWith("http") || !key) {
-        errEl.textContent = "Supabase URL과 anon public 키를 정확히 입력하세요.";
+        errEl.textContent = "Supabase URL과 Publishable 키를 정확히 입력하세요.";
         errEl.classList.remove("hidden");
         return;
       }
@@ -383,10 +387,29 @@
         checkMyCurrentIp();
       } catch (e) {
         if (fromLogin) {
-          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 1단계 SQL 실행 여부를 확인하세요.";
+          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 SQL 실행 여부를 확인하세요.";
           errEl.classList.remove("hidden");
         }
       }
+    }
+
+    // 활성화된 전체 단축 링크를 links.json 형식으로 복사
+    function copyLinksJson() {
+      const map = {};
+      RAW_DATA.links.forEach(l => {
+        if (l.status === "ACTIVE" && l.id && l.target_url) {
+          map[String(l.id).trim()] = String(l.target_url).trim();
+        }
+      });
+      const jsonStr = JSON.stringify(map, null, 2);
+      navigator.clipboard.writeText(jsonStr).then(() => {
+        alert(
+          `활성 링크 ${Object.keys(map).length}건의 links.json 코드가 복사되었습니다!\n\n` +
+          `[적용 방법]\n` +
+          `1. 깃허브 저장소(jjjjyy0999-hub/link)의 links.json 파일을 엽니다.\n` +
+          `2. 전체 선택 후 붙여넣고 Commit changes를 누르면 1분 뒤 초고속 CDN 이동이 적용됩니다.`
+        );
+      });
     }
 
     async function checkMyCurrentIp() {
