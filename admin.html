@@ -277,10 +277,13 @@
 
       <!-- 새 단축 링크 발급 폼 (인쇄 시 숨김) -->
       <div class="no-print bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-        <h2 class="text-sm font-bold text-slate-800 mb-3">새 단축 링크 발급</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-800">새 단축 링크 발급</h2>
+          <span class="text-xs text-blue-600 font-medium">* 단축코드에 한글(예: 비즈그리다), 영문, 숫자, 하이픈(-) 모두 지정 가능합니다.</span>
+        </div>
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div class="md:col-span-2">
-            <input id="newClient" type="text" placeholder="광고주명 (예: 푸르지오)"
+            <input id="newClient" type="text" placeholder="광고주명 (예: 비즈그리다)"
               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           </div>
           <div class="md:col-span-3">
@@ -288,12 +291,12 @@
               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           </div>
           <div class="md:col-span-4">
-            <input id="newTargetUrl" type="text" placeholder="원본 URL (예: http://prugio-starselah49.kr/)"
+            <input id="newTargetUrl" type="text" placeholder="원본 URL (예: https://bizgrida.co.kr/)"
               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           </div>
           <div class="md:col-span-2">
-            <input id="newSlug" type="text" placeholder="단축코드 (비우면 자동)"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono" />
+            <input id="newSlug" type="text" placeholder="단축코드 (예: 비즈그리다)"
+              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           </div>
           <div class="md:col-span-1">
             <button onclick="createShortLink()" id="btnCreateLink"
@@ -306,7 +309,7 @@
 
       <!-- 광고주별 단축 링크 성과 요약 테이블 -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print-shadow-none print-break-inside">
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-bold text-slate-800">광고주별 단축 URL 성과 요약표</h2>
           <span class="no-print text-xs text-slate-500">* 대량 발송 전에는 상단 <strong>[대량발송용 links.json 복사]</strong>로 깃허브 파일을 갱신해 주세요.</span>
         </div>
@@ -567,7 +570,7 @@
         checkMyCurrentIp();
       } catch (e) {
         if (fromLogin) {
-          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 1단계 SQL 실행 여부를 확인하세요.";
+          errEl.textContent = "Supabase 연결 실패: URL/Key 입력값과 SQL 실행 여부를 확인하세요.";
           errEl.classList.remove("hidden");
         }
       }
@@ -577,7 +580,8 @@
       const map = {};
       RAW_DATA.links.forEach(l => {
         if (l.status === "ACTIVE" && l.id && l.target_url) {
-          map[String(l.id).trim()] = String(l.target_url).trim();
+          const cleanId = String(l.id).trim().normalize("NFC");
+          map[cleanId] = String(l.target_url).trim();
         }
       });
       const jsonStr = JSON.stringify(map, null, 2);
@@ -668,7 +672,6 @@
         return true;
       });
 
-      // 각 로그에 동일 IP의 누적 클릭 회차(1회차, 2회차...) 계산 부여
       const ipCounter = {};
       const enrichedLogs = filteredLogs.map(log => {
         const key = `${log.id}__${log.ip}`;
@@ -705,7 +708,6 @@
       const bot = filteredLogs.filter(l => l.click_type === "BOT").length;
       const dup = filteredLogs.filter(l => l.click_type === "DUPLICATE").length;
 
-      // 순 방문자(UV) 및 반복 클릭자 계산
       const uvMap = {};
       extLogs.forEach(l => {
         const ip = l.ip || "unknown";
@@ -715,12 +717,10 @@
       const repeatCount = Object.values(uvMap).filter(cnt => cnt >= 2).length;
       const avgPerUser = uniqueCount > 0 ? (external / uniqueCount).toFixed(1) : "0.0";
 
-      // 안드로이드 vs 아이폰 vs PC
       const androidCnt = extLogs.filter(l => String(l.os).includes("안드로이드")).length;
       const iphoneCnt = extLogs.filter(l => String(l.os).includes("아이폰") || String(l.os).includes("아이패드")).length;
       const pcCnt = extLogs.filter(l => l.device === "PC").length;
 
-      // 평균 체류시간 계산
       const dwellList = extLogs.map(l => l.dwell_seconds).filter(v => v !== null && v !== undefined && Number(v) > 0);
       const avgDwell = dwellList.length > 0
         ? Math.round(dwellList.reduce((a, b) => a + Number(b), 0) / dwellList.length)
@@ -747,7 +747,6 @@
       document.getElementById("kpiExcludedTotal").textContent = (internal + bot + dup).toLocaleString();
       document.getElementById("kpiExcludedSub").textContent = `내부 ${internal} · 봇 ${bot} · 중복 ${dup}`;
 
-      // 시간대 / 지역 집계 후 요약 문장 생성
       const hourCounts = Array(24).fill(0);
       const regionCounts = {};
       extLogs.forEach(l => {
@@ -793,7 +792,6 @@
     }
 
     function renderCharts(allLogs, extLogs, hourCounts) {
-      // 1. 일자별 차트
       const dateMap = {};
       allLogs.forEach(l => {
         const d = String(l.timestamp || "").slice(0, 10);
@@ -822,7 +820,6 @@
         }
       });
 
-      // 2. 시간대별(00~23시) 차트
       const hourLabels = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}시`);
       destroyChart("hourly");
       charts.hourly = new Chart(document.getElementById("hourlyChart"), {
@@ -844,7 +841,6 @@
         }
       });
 
-      // 3. 기기/OS 도넛 차트
       const osMap = {};
       extLogs.forEach(l => {
         const os = l.os || "기타";
@@ -864,7 +860,6 @@
         options: { responsive: true, maintainAspectRatio: false }
       });
 
-      // 4. 유입 앱/브라우저 도넛 차트
       const brMap = {};
       extLogs.forEach(l => {
         const br = l.browser || "기타";
@@ -884,13 +879,12 @@
         options: { responsive: true, maintainAspectRatio: false }
       });
 
-      // 5. 요일별 차트 (월~일)
       const dayNames = ["월", "화", "수", "목", "금", "토", "일"];
       const dayCounts = Array(7).fill(0);
       extLogs.forEach(l => {
         const dateStr = String(l.timestamp || "").slice(0, 10);
         if (!dateStr) return;
-        const jsDay = new Date(`${dateStr}T00:00:00`).getDay(); // 0=일..6=토
+        const jsDay = new Date(`${dateStr}T00:00:00`).getDay();
         const idx = jsDay === 0 ? 6 : jsDay - 1;
         dayCounts[idx]++;
       });
@@ -952,6 +946,13 @@
       fillTable("countryTableBody", Object.entries(countryMap).sort((a, b) => b[1] - a[1]), "국가 데이터가 없습니다.");
     }
 
+    function copyFromBtn(btn) {
+      const text = btn.getAttribute("data-copy");
+      const msg = btn.getAttribute("data-msg");
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => alert(`${msg}\n\n${text}`));
+    }
+
     function renderLinksTable(links, logs) {
       const tbody = document.getElementById("linksTableBody");
       tbody.innerHTML = "";
@@ -974,9 +975,17 @@
         const dwells = extLogs.map(l => l.dwell_seconds).filter(v => v !== null && v !== undefined && Number(v) > 0);
         const avgDwell = dwells.length > 0 ? formatSeconds(Math.round(dwells.reduce((a, b) => a + Number(b), 0) / dwells.length)) : "-";
 
-        const shortUrl = `${BASE_SHORT_URL}?id=${encodeURIComponent(id)}`;
+        // 한글 단축코드는 그대로 표시 및 복사
+        const shortUrl = `${BASE_SHORT_URL}?id=${id}`;
+        const encodedShortUrl = `${BASE_SHORT_URL}?id=${encodeURIComponent(id)}`;
         const testUrl = `${shortUrl}&test=1`;
+        const hasNonAscii = /[^\x00-\x7F]/.test(id);
         const isActive = link.status === "ACTIVE";
+
+        const encodedBtnHtml = hasNonAscii
+          ? `<button data-copy="${escapeHtml(encodedShortUrl)}" data-msg="인코딩된 발송용 링크가 복사되었습니다. (구형 문자발송기 호환용)" onclick="copyFromBtn(this)"
+              class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs" title="한글 링크 인식이 끊기는 발송기용">인코딩</button>`
+          : "";
 
         const tr = document.createElement("tr");
         tr.className = "hover:bg-slate-50";
@@ -984,7 +993,7 @@
           <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(link.client)}</td>
           <td class="py-3 px-4 text-slate-600">${escapeHtml(link.campaign || "-")}</td>
           <td class="py-3 px-4">
-            <div class="font-mono text-xs font-bold text-blue-600">${escapeHtml(shortUrl)}</div>
+            <div class="text-xs font-bold text-blue-600 break-all">${escapeHtml(shortUrl)}</div>
             <div class="text-[11px] text-slate-400 truncate max-w-xs">${escapeHtml(link.target_url)}</div>
           </td>
           <td class="py-3 px-3 text-right font-semibold">${total.toLocaleString()}</td>
@@ -993,14 +1002,17 @@
           <td class="py-3 px-3 text-right text-indigo-600 font-semibold">${avgDwell}</td>
           <td class="py-3 px-3 text-right font-semibold text-blue-600">${intr.toLocaleString()}</td>
           <td class="py-3 px-3 text-right text-amber-600">${botDup.toLocaleString()}</td>
-          <td class="no-print py-3 px-4 text-center space-x-1">
-            <button onclick="copyText('${shortUrl}', '발송용 단축 링크가 복사되었습니다.')"
-              class="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs">발송용</button>
-            <button onclick="copyText('${testUrl}', '내부 테스트용 링크(&test=1)가 복사되었습니다.')"
-              class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs">테스트용</button>
+          <td class="no-print py-3 px-4 text-center">
+            <div class="inline-flex flex-wrap justify-center gap-1">
+              <button data-copy="${escapeHtml(shortUrl)}" data-msg="발송용 단축 링크가 복사되었습니다." onclick="copyFromBtn(this)"
+                class="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs">발송용</button>
+              ${encodedBtnHtml}
+              <button data-copy="${escapeHtml(testUrl)}" data-msg="내부 테스트용 링크(&test=1)가 복사되었습니다." onclick="copyFromBtn(this)"
+                class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs">테스트용</button>
+            </div>
           </td>
           <td class="no-print py-3 px-3 text-center">
-            <button onclick="toggleLinkStatus('${escapeHtml(id)}')"
+            <button data-id="${escapeHtml(id)}" onclick="toggleLinkStatus(this.getAttribute('data-id'))"
               class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
               ${isActive ? '활성' : '중지'}
             </button>
@@ -1103,7 +1115,7 @@
         tr.innerHTML = `
           <td class="py-2 px-3 font-mono text-slate-600">${escapeHtml(log.timestamp)}</td>
           <td class="py-2 px-3 font-semibold">${escapeHtml(log.client)}</td>
-          <td class="py-2 px-3 font-mono text-blue-600">${escapeHtml(log.id)}</td>
+          <td class="py-2 px-3 font-semibold text-blue-600">${escapeHtml(log.id)}</td>
           <td class="py-2 px-3">${badgeMap[log.click_type] || log.click_type}</td>
           <td class="py-2 px-3">${visitBadge}</td>
           <td class="py-2 px-3 text-right font-semibold text-indigo-600">${formatSeconds(log.dwell_seconds)}</td>
@@ -1141,10 +1153,16 @@
       const client = document.getElementById("newClient").value.trim();
       const campaign = document.getElementById("newCampaign").value.trim();
       const targetUrl = document.getElementById("newTargetUrl").value.trim();
-      const slug = document.getElementById("newSlug").value.trim();
+      // 공백 자동 제거 및 유니코드 NFC 정규화 적용 (한글 단축코드 완벽 지원)
+      const slug = document.getElementById("newSlug").value.trim().replace(/\s+/g, "").normalize("NFC");
 
       if (!client || !targetUrl) {
         alert("광고주명과 원본 URL은 필수 입력입니다.");
+        return;
+      }
+
+      if (slug && /[/?&#%'"\\]/.test(slug)) {
+        alert("단축코드에는 / ? & # % ' \" \\ 기호를 사용할 수 없습니다.\n한글, 영문, 숫자, 하이픈(-), 언더바(_)만 사용해 주세요.");
         return;
       }
 
@@ -1300,10 +1318,6 @@
           btn.classList.add("border-transparent", "text-slate-500");
         }
       });
-    }
-
-    function copyText(text, msg) {
-      navigator.clipboard.writeText(text).then(() => alert(`${msg}\n\n${text}`));
     }
 
     function escapeHtml(str) {
