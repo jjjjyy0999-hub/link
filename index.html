@@ -35,14 +35,28 @@
   <div class="msg" id="status">안전하게 페이지로 이동하고 있습니다...</div>
 
   <script>
-    // ▼ 1단계에서 복사한 Google Apps Script 웹 앱 URL을 붙여넣으세요
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzLN7mih18mf00O6xLI7uqSlhcnSc6S7xIDuKAb2zPmtMfjG8h7Ji-wc01isge0Zz_sqQ/exec";
+    // ▼ 2단계에서 복사한 Supabase 정보 2가지를 입력하세요
+    const SUPABASE_URL = "https://ekyjckeejvgrwgqidflf.supabase.co/rest/v1/";
+    const SUPABASE_ANON_KEY = "sb_publishable_xuhj6a3EiOlYNRG5T1FlHQ_v3i1VN54";
+
+    async function callRpc(fnName, payload, keepalive = false) {
+      const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/${fnName}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify(payload),
+        keepalive: keepalive
+      });
+      return res.json();
+    }
 
     (async function redirectEngine() {
       const params = new URLSearchParams(window.location.search);
       let id = params.get("id");
 
-      // ?jhH1 처럼 파라미터 키 없이 바로 슬러그만 적힌 경우 대응
       if (!id && window.location.search.length > 1) {
         const rawQuery = window.location.search.substring(1).split("&")[0];
         if (!rawQuery.includes("=")) {
@@ -61,46 +75,38 @@
         return;
       }
 
-      // 1. 목적지 URL 조회와 방문자 공인 IP 조회를 병렬로 동시에 실행 (속도 최적화)
-      const fetchTarget = fetch(`${SCRIPT_URL}?action=resolve&id=${encodeURIComponent(id)}`)
-        .then(r => r.json());
-
+      // 목적지 조회와 방문자 IP 조회를 동시에 병렬 실행
+      const fetchTarget = callRpc("resolve_link", { p_id: id });
       const fetchIp = Promise.race([
         fetch("https://api.ipify.org?format=json").then(r => r.json()).then(d => d.ip),
-        new Promise(resolve => setTimeout(() => resolve("unknown"), 1200)) // 1.2초 초과 시 지연 방지
+        new Promise(resolve => setTimeout(() => resolve("unknown"), 1000))
       ]).catch(() => "unknown");
 
       try {
         const [targetRes, visitorIp] = await Promise.all([fetchTarget, fetchIp]);
 
-        if (!targetRes.ok || !targetRes.target_url) {
+        if (!targetRes || !targetRes.ok || !targetRes.target_url) {
           spinnerEl.style.display = "none";
           statusEl.className = "err";
-          statusEl.textContent = targetRes.error || "연결할 수 없는 링크입니다.";
+          statusEl.textContent = (targetRes && targetRes.error) || "연결할 수 없는 링크입니다.";
           return;
         }
 
-        // 2. 클릭 로그 비동기 전송 (페이지 이탈 시에도 전송 보장)
-        const payload = JSON.stringify({
-          action: "log_click",
-          id: id,
-          ip: visitorIp,
-          is_test: isTest,
-          referrer: document.referrer || "직접 유입",
-          user_agent: navigator.userAgent
-        });
+        // 클릭 로그 전송 (최대 300ms만 대기 후 즉시 이동 + keepalive로 이탈 시에도 전송 유지)
+        const logPromise = callRpc("log_click", {
+          p_id: id,
+          p_ip: visitorIp,
+          p_is_test: isTest,
+          p_referrer: document.referrer || "직접 유입",
+          p_user_agent: navigator.userAgent
+        }, true).catch(() => {});
 
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon(SCRIPT_URL, payload);
-        } else {
-          fetch(SCRIPT_URL, { method: "POST", body: payload, keepalive: true }).catch(() => {});
-        }
+        await Promise.race([
+          logPromise,
+          new Promise(resolve => setTimeout(resolve, 300))
+        ]);
 
-        // 3. 모바일 브라우저 전송 안정화를 위해 120ms 후 원본 홈페이지로 즉시 이동
-        setTimeout(() => {
-          window.location.replace(targetRes.target_url);
-        }, 120);
-
+        window.location.replace(targetRes.target_url);
       } catch (e) {
         spinnerEl.style.display = "none";
         statusEl.className = "err";
