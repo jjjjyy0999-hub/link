@@ -99,20 +99,28 @@
     }
 
     async function resolveDestination(id) {
+      const normalizedId = id.normalize("NFC");
       try {
         const cacheBucket = Math.floor(Date.now() / 60000);
         const cdnRes = await fetch(`./links.json?v=${cacheBucket}`);
         if (cdnRes.ok) {
           const linksMap = await cdnRes.json();
-          if (linksMap && typeof linksMap[id] === "string" && linksMap[id].trim() !== "") {
-            return { ok: true, target_url: linksMap[id].trim(), source: "CDN" };
+          if (linksMap && typeof linksMap === "object") {
+            // 정확한 일치 및 한글 유니코드 정규화(NFC) 일치 모두 확인
+            if (typeof linksMap[normalizedId] === "string" && linksMap[normalizedId].trim() !== "") {
+              return { ok: true, target_url: linksMap[normalizedId].trim(), source: "CDN" };
+            }
+            for (const [k, v] of Object.entries(linksMap)) {
+              if (k.trim().normalize("NFC") === normalizedId && typeof v === "string" && v.trim() !== "") {
+                return { ok: true, target_url: v.trim(), source: "CDN" };
+              }
+            }
           }
         }
       } catch (e) {}
-      return callRpc("resolve_link", { p_id: id });
+      return callRpc("resolve_link", { p_id: normalizedId });
     }
 
-    // 접속 IP + 국가 + 지역 동시 조회 (최대 650ms 제한으로 페이지 이동 지연 차단)
     async function fetchVisitorGeo() {
       const fallback = { ip: "unknown", country: "미확인", region: "미확인" };
       const geoTask = (async () => {
@@ -166,8 +174,16 @@
       if (!id && window.location.search.length > 1) {
         const rawQuery = window.location.search.substring(1).split("&")[0];
         if (!rawQuery.includes("=")) {
-          id = decodeURIComponent(rawQuery);
+          try {
+            id = decodeURIComponent(rawQuery);
+          } catch (e) {
+            id = rawQuery;
+          }
         }
+      }
+
+      if (id) {
+        id = id.trim().normalize("NFC");
       }
 
       const isTest = params.get("test") === "1";
